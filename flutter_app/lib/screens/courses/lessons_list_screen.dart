@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../models/course_model.dart';
 import '../../models/lesson_model.dart';
 import 'course_playlist_screen.dart';
-import 'data/courses_data.dart';
 
 class LessonsListScreen extends StatelessWidget {
   final String courseTitle;
@@ -35,7 +34,7 @@ class LessonsListScreen extends StatelessWidget {
           category: 'Robotics',
           level: 'BEGINNER',
           rating: 4.8,
-          lessonsCount: lessons.isNotEmpty ? lessons.length : 24,
+          lessonsCount: lessons.isNotEmpty ? lessons.length : 9,
           isKitIncluded: true,
         );
 
@@ -54,7 +53,7 @@ class LessonsListScreen extends StatelessWidget {
               assetThumbnail: 'assets/images/courses/featured_course_banner_artwork.png',
             );
           }).toList()
-        : CoursesData.getLessonsForCourse(effectiveCourse);
+        : const <LessonModel>[];
 
     return CoursePlaylistScreen(
       course: effectiveCourse,

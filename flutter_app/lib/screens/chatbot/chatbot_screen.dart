@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../core/core.dart';
 
-// TODO: Replace this with your actual Gemini API Key from Google AI Studio
-// Get a free key here: https://aistudio.google.com/app/apikey
-const String geminiApiKey = 'AIzaSyC_kqTkHeChRLHBRzjGmuMbImFy7GgLcdM';
+// Provide GEMINI_API_KEY via --dart-define=GEMINI_API_KEY=... (never hardcode keys in APK)
+const String geminiApiKey = String.fromEnvironment('GEMINI_API_KEY', defaultValue: '');
 
 class ChatbotScreen extends StatefulWidget {
   const ChatbotScreen({super.key});
@@ -111,8 +111,10 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = context.isDarkMode;
+
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: context.scaffoldBg,
       appBar: AppBar(
         backgroundColor: const Color(0xFF5D3AC8),
         foregroundColor: Colors.white,
@@ -137,15 +139,15 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
           if (geminiApiKey.isEmpty)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              color: Colors.amber.shade100,
+              color: isDark ? const Color(0x30D97706) : Colors.amber.shade100,
               child: Row(
                 children: [
                   const Icon(Icons.warning_amber_rounded, color: Colors.amber),
                   const SizedBox(width: 8),
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       "API Key missing! Get a free Gemini key to enable AI.",
-                      style: TextStyle(fontSize: 12, color: Colors.black87),
+                      style: TextStyle(fontSize: 12, color: context.textPrimary),
                     ),
                   ),
                   TextButton(
@@ -180,7 +182,10 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                       maxWidth: MediaQuery.of(context).size.width * 0.8,
                     ),
                     decoration: BoxDecoration(
-                      color: isUser ? const Color(0xFF5D3AC8) : const Color(0xFFF1F1F1),
+                      color: isUser
+                          ? const Color(0xFF5D3AC8)
+                          : (isDark ? context.cardBg : const Color(0xFFF1F1F1)),
+                      border: (!isUser && isDark) ? Border.all(color: context.borderColor) : null,
                       borderRadius: BorderRadius.only(
                         topLeft: const Radius.circular(16),
                         topRight: const Radius.circular(16),
@@ -188,7 +193,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                         bottomRight: Radius.circular(isUser ? 0 : 16),
                       ),
                     ),
-                    child: _buildMessageContent(msg["content"]!, isUser),
+                    child: _buildMessageContent(context, msg["content"]!, isUser),
                   ),
                 );
               },
@@ -200,9 +205,9 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
               child: Container(
                 margin: const EdgeInsets.only(left: 16, bottom: 12),
                 padding: const EdgeInsets.all(16),
-                decoration: const BoxDecoration(
-                  color: Color(0xFFF1F1F1),
-                  borderRadius: BorderRadius.only(
+                decoration: BoxDecoration(
+                  color: isDark ? context.cardBg : const Color(0xFFF1F1F1),
+                  borderRadius: const BorderRadius.only(
                     topLeft: Radius.circular(16),
                     topRight: Radius.circular(16),
                     bottomRight: Radius.circular(16),
@@ -215,31 +220,34 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                 ),
               ),
             ),
-          _buildMessageInput(),
+          _buildMessageInput(context),
         ],
       ),
     );
   }
 
-  Widget _buildMessageContent(String text, bool isUser) {
+  Widget _buildMessageContent(BuildContext context, String text, bool isUser) {
     return Text(
       text,
       style: TextStyle(
-        color: isUser ? Colors.white : Colors.black87,
+        color: isUser ? Colors.white : context.textPrimary,
         fontSize: 15,
         height: 1.4,
       ),
     );
   }
 
-  Widget _buildMessageInput() {
+  Widget _buildMessageInput(BuildContext context) {
+    final isDark = context.isDarkMode;
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.surfaceBg,
+        border: Border(top: BorderSide(color: context.borderColor)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
+            color: isDark ? const Color(0x33000000) : Colors.black.withValues(alpha: 0.05),
             offset: const Offset(0, -4),
             blurRadius: 10,
           ),
@@ -251,16 +259,25 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
             Expanded(
               child: TextField(
                 controller: _controller,
+                style: TextStyle(color: context.textPrimary),
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) => _sendMessage(),
                 decoration: InputDecoration(
                   hintText: "Ask about robotics, code...",
-                  hintStyle: const TextStyle(color: Colors.grey),
+                  hintStyle: TextStyle(color: context.textSecondary),
                   filled: true,
-                  fillColor: const Color(0xFFF8F9FA),
+                  fillColor: isDark ? context.cardBg : const Color(0xFFF8F9FA),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(30),
-                    borderSide: BorderSide.none,
+                    borderSide: BorderSide(color: context.borderColor),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(30),
+                    borderSide: BorderSide(color: context.borderColor),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(30),
+                    borderSide: const BorderSide(color: Color(0xFF5D3AC8), width: 1.5),
                   ),
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 20,
@@ -286,3 +303,4 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     );
   }
 }
+

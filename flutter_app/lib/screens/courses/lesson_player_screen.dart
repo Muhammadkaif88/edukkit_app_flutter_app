@@ -1,25 +1,28 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
+import 'package:video_player/video_player.dart';
 
-import '../../core/security/drm_license_service.dart';
-import '../../core/security/drm_types.dart';
-import '../../core/security/dynamic_watermark_layer.dart';
-import '../../core/security/offline_learning_manager.dart';
-import '../../core/security/secure_window_manager.dart';
+import '../../core/core.dart';
 import '../../models/course_model.dart';
+import '../../models/course_video.dart';
 import '../../models/lesson_model.dart';
+import '../../providers/auth_provider.dart';
+import '../../services/api_service.dart';
+import '../../services/auth_token_store.dart';
+import '../../services/learning_progress_service.dart';
+import '../../services/video_service.dart';
 import 'course_detail_screen.dart';
 
-/// EDUKKIT — PREMIUM VIDEO LESSON PLAYER SCREEN WITH COMMERCIAL-GRADE SECURITY
+
+/// EDUKKIT — VIDEO LESSON PLAYER SCREEN WITH BUNNY STREAM TEST INTEGRATION
 ///
-/// Security & Architecture Features:
-/// - Android WindowManager.LayoutParams.FLAG_SECURE protection (blocks screenshots, recordings & recents capture).
-/// - iOS Screen capture detection (pauses playback and blackouts video surface if AirPlay / recording is active).
-/// - Platform DRM & Backend Entitlement Authorization (Widevine / FairPlay).
-/// - Dynamic moving anti-leak watermark layer over video surface.
-/// - Offline DRM protected learning with KeySetId & private app vault storage.
-/// - Single centralized play button rule & full responsive design (320px–412px & tablet/desktop).
+/// Features:
+/// - Provider-independent video streaming (Bunny Stream, Direct, Vimeo/VdoCipher future-ready).
+/// - Android FLAG_SECURE window protection and iOS screen capture mitigation.
+/// - Full playback controls: Play, Pause, Seek, Speed, Fullscreen, and Lesson completion.
+/// - Responsive design (320px–412px mobile & tablet/desktop 2-column layout).
 class LessonPlayerScreen extends StatefulWidget {
   final String courseTitle;
   final String initialLessonTitle;
@@ -42,13 +45,22 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
   late List<LessonModel> _unifiedLessons;
   late int _currentLessonIndex;
 
+  // Video Streaming Controller & State
+  VideoPlayerController? _videoController;
+  bool _isVideoLoading = false;
+  bool _hasVideoError = false;
+  bool _isOfflineError = false;
+  String? _videoErrorMessage;
+  VideoPlaybackInfo? _currentPlaybackInfo;
+
   bool _isPlaying = false;
-  double _progressSeconds = 84.0; // 01:24 elapsed
-  double _totalSeconds = 165.0; // 02:45 total
+  double _progressSeconds = 0.0;
+  double _totalSeconds = 165.0; // Default fallback duration
+  double _lastSavedProgressSeconds = 0.0;
   double _playbackSpeed = 1.0;
   bool _isSaved = false;
   int _activeTabIndex = 0; // 0: Overview, 1: Notes, 2: Circuit Diagram, 3: Resources, 4: Q&A
-  final Set<int> _completedLessonIndices = {0, 1, 2}; // First 3 lessons completed by default
+  final Set<int> _completedLessonIndices = {};
   final List<String> _userAddedNotes = [];
 
   // Security Management
@@ -62,22 +74,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
   SecurityState get securityState => _securityState;
   PlaybackEntitlement? get currentEntitlement => _currentEntitlement;
 
-  final List<Map<String, String>> _qnaThreads = [
-    {
-      'author': 'Rahul Sharma',
-      'avatar': 'R',
-      'time': '2 hours ago',
-      'question': 'How does the L298N motor driver control the DC motor direction?',
-      'answer': 'The L298N uses H-Bridge circuits. Changing logic levels on IN1 & IN2 reverses current flow to change motor rotation direction!',
-    },
-    {
-      'author': 'Ananya V.',
-      'avatar': 'A',
-      'time': '1 day ago',
-      'question': 'Can I power the Arduino and motors from the same 18650 battery pack?',
-      'answer': 'Yes! You can power the motor driver VIN directly from the battery pack and power Arduino via 5V pin or USB.',
-    },
-  ];
+  final List<Map<String, String>> _qnaThreads = [];
   final TextEditingController _qnaController = TextEditingController();
 
   @override
@@ -85,6 +82,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
     super.initState();
     _normalizeLessons();
     _initSecurity();
+    _initVideoPlayerForLesson(_currentLesson);
   }
 
   Future<void> _initSecurity() async {
@@ -98,6 +96,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
         setState(() {
           _isScreenCaptured = isCaptured;
           if (isCaptured && _isPlaying) {
+            _videoController?.pause();
             _isPlaying = false;
             _securityState = SecurityState.screenCaptureDetected;
           }
@@ -113,10 +112,11 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
     setState(() => _securityState = SecurityState.loading);
 
     try {
+      final uid = mounted ? context.read<AuthProvider>().effectiveUserId : 'guest';
       final entitlement = await _drmService.requestPlaybackAuthorization(
-        userId: 'kaif_user_4821',
-        courseId: widget.course?.id ?? 'course_robotics_01',
-        lessonId: 'lesson_${lesson.number}',
+        userId: uid,
+        courseId: widget.course?.id ?? '0',
+        lessonId: lesson.id ?? '${lesson.number}',
         isFreePreview: lesson.isFreePreview,
       );
 
@@ -141,12 +141,282 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
     }
   }
 
+  /// Persists current video watch position to [LearningProgressService].
+  void _persistWatchProgress({bool? forceCompleted}) {
+    final controller = _videoController;
+    if (controller == null || !controller.value.isInitialized) return;
+    final pos = controller.value.position.inMilliseconds / 1000.0;
+    final dur = controller.value.duration.inMilliseconds / 1000.0;
+    if (dur <= 0) return;
+    if (pos < 3.0 && forceCompleted != true) return;
+
+    final lesson = _currentLesson;
+    _lastSavedProgressSeconds = pos;
+    LearningProgressService.instance.saveProgress(
+      courseId: widget.course?.id ?? lesson.courseId ?? '',
+      courseTitle: widget.course?.title ?? widget.courseTitle,
+      courseThumbnail: widget.course?.thumbnailUrl ?? '',
+      instructor: widget.course?.instructor ?? 'Edukkit Team',
+      lessonId: lesson.id ?? '${lesson.number}',
+      lessonTitle: lesson.title,
+      lessonNumber: lesson.number,
+      totalLessons: _unifiedLessons.length,
+      positionSeconds: pos,
+      durationSeconds: dur,
+      forceCompleted: forceCompleted,
+    );
+  }
+
+  /// Initializes the video player with Bunny Stream / configured provider
+  Future<void> _initVideoPlayerForLesson(LessonModel lesson) async {
+    // Save progress of previously active video before switching
+    _persistWatchProgress();
+    _lastSavedProgressSeconds = 0.0;
+
+    // Detach and dispose previous controller
+    if (_videoController != null) {
+      _videoController!.removeListener(_videoListener);
+      final oldController = _videoController!;
+      _videoController = null;
+      await oldController.dispose();
+    }
+
+    if (lesson.isLocked && !_isLessonDownloaded(lesson)) {
+      if (mounted) {
+        setState(() {
+          _isVideoLoading = false;
+          _hasVideoError = false;
+          _isPlaying = false;
+        });
+      }
+      return;
+    }
+
+    if (mounted) {
+      setState(() {
+        _isVideoLoading = true;
+        _hasVideoError = false;
+        _isOfflineError = false;
+        _videoErrorMessage = null;
+        _isPlaying = false;
+        _progressSeconds = 0.0;
+        _totalSeconds = _parseDurationToSeconds(lesson.duration);
+      });
+    }
+
+    try {
+      // 1. Check if lesson already carries a direct playable http(s) URL
+      String? resolvedUrl;
+      if (lesson.videoUrl.startsWith('http://') || lesson.videoUrl.startsWith('https://')) {
+        resolvedUrl = lesson.videoUrl;
+      } else if (lesson.video?.directUrl != null &&
+          (lesson.video!.directUrl!.startsWith('http://') ||
+              lesson.video!.directUrl!.startsWith('https://'))) {
+        resolvedUrl = lesson.video!.directUrl;
+      }
+
+      // 2. Otherwise request a Bunny Stream signed_url from backend video.py
+      if (resolvedUrl == null || resolvedUrl.isEmpty) {
+        final parsedLessonId = int.tryParse(lesson.id ?? '');
+        if (parsedLessonId != null) {
+          final api = ApiService();
+          final hasAuth = await AuthTokenStore.hasActiveSession();
+          Map<String, dynamic> tokenRes;
+
+          if (hasAuth) {
+            tokenRes = await api.getVideoToken(parsedLessonId);
+          } else if (lesson.isFreePreview) {
+            tokenRes = await api.getPreviewVideoToken(parsedLessonId);
+          } else {
+            tokenRes = {'requires_purchase': true, 'error': 'Please sign in to watch this lesson.'};
+          }
+
+          final signed = (tokenRes['signed_url'] ??
+                  tokenRes['playback_url'] ??
+                  tokenRes['video_url'] ??
+                  tokenRes['url'])
+              ?.toString()
+              .trim();
+
+          if (signed != null && signed.startsWith('http')) {
+            resolvedUrl = signed;
+          } else {
+            final isNotUploaded = tokenRes['not_uploaded'] == true ||
+                tokenRes['status_code'] == 404;
+            final requiresPurchase = tokenRes['requires_purchase'] == true ||
+                tokenRes['status_code'] == 403;
+            if (mounted) {
+              setState(() {
+                _isVideoLoading = false;
+                _hasVideoError = false;
+                _videoController = null;
+                if (requiresPurchase) {
+                  _securityState = SecurityState.locked;
+                  _videoErrorMessage =
+                      tokenRes['error']?.toString() ?? 'Purchase this course to unlock this lesson.';
+                } else if (isNotUploaded) {
+                  _videoErrorMessage =
+                      'Video lesson will be available soon. Check back shortly!';
+                } else {
+                  _hasVideoError = true;
+                  _videoErrorMessage =
+                      tokenRes['error']?.toString() ?? 'Unable to load this video.';
+                }
+              });
+            }
+            return;
+          }
+        }
+      }
+
+      late final VideoPlaybackInfo playbackInfo;
+      if (resolvedUrl != null && resolvedUrl.isNotEmpty) {
+        final isHls = resolvedUrl.contains('.m3u8');
+        playbackInfo = VideoPlaybackInfo(
+          playbackUrl: resolvedUrl,
+          thumbnailUrl: lesson.thumbnailUrl.isNotEmpty ? lesson.thumbnailUrl : null,
+          streamType: isHls ? VideoStreamType.hls : VideoStreamType.mp4,
+          title: lesson.title,
+          duration: lesson.duration,
+          provider: VideoProviderType.bunny,
+          videoId: lesson.id ?? '${lesson.number}',
+        );
+      } else {
+        if (mounted) {
+          setState(() {
+            _isVideoLoading = false;
+            _hasVideoError = false;
+            _videoController = null;
+            _videoErrorMessage = 'Video lesson will be available soon. Check back shortly!';
+          });
+        }
+        return;
+      }
+
+      _currentPlaybackInfo = playbackInfo;
+
+      final uri = Uri.parse(playbackInfo.playbackUrl);
+      final controller = VideoPlayerController.networkUrl(
+        uri,
+        httpHeaders: playbackInfo.httpHeaders,
+      );
+
+      await controller.initialize();
+      controller.addListener(_videoListener);
+      await controller.setPlaybackSpeed(_playbackSpeed);
+
+      final dur = controller.value.duration.inMilliseconds / 1000.0;
+      final saved = LearningProgressService.instance.getProgressForLesson(
+        widget.course?.id ?? lesson.courseId ?? '',
+        lesson.id ?? '${lesson.number}',
+      );
+      if (saved != null &&
+          saved.isInProgress &&
+          saved.positionSeconds > 2.0 &&
+          (dur <= 0 || saved.positionSeconds < dur - 2.0)) {
+        await controller.seekTo(Duration(seconds: saved.positionSeconds.round()));
+        _lastSavedProgressSeconds = saved.positionSeconds;
+      }
+
+      if (mounted) {
+        setState(() {
+          _videoController = controller;
+          _isVideoLoading = false;
+          _hasVideoError = false;
+          if (dur > 0) {
+            _totalSeconds = dur;
+          }
+          if (saved != null && saved.isInProgress) {
+            _progressSeconds = saved.positionSeconds;
+          }
+        });
+      }
+    } catch (e) {
+      // Attempt fallback URL if primary stream URL fails (e.g. progressive MP4 test stream)
+      if (_currentPlaybackInfo?.fallbackUrl != null && mounted) {
+        try {
+          final fallbackUri = Uri.parse(_currentPlaybackInfo!.fallbackUrl!);
+          final fallbackController = VideoPlayerController.networkUrl(
+            fallbackUri,
+            httpHeaders: _currentPlaybackInfo!.httpHeaders,
+          );
+          await fallbackController.initialize();
+          fallbackController.addListener(_videoListener);
+          await fallbackController.setPlaybackSpeed(_playbackSpeed);
+
+          if (mounted) {
+            setState(() {
+              _videoController = fallbackController;
+              _isVideoLoading = false;
+              _hasVideoError = false;
+              final dur = fallbackController.value.duration.inMilliseconds / 1000.0;
+              if (dur > 0) {
+                _totalSeconds = dur;
+              }
+            });
+            return;
+          }
+        } catch (_) {}
+      }
+
+      if (mounted) {
+        final errStr = e.toString().toLowerCase();
+        final isOffline = errStr.contains('socketexception') ||
+            errStr.contains('network') ||
+            errStr.contains('connection') ||
+            errStr.contains('offline') ||
+            errStr.contains('timed out');
+
+        setState(() {
+          _isVideoLoading = false;
+          _hasVideoError = true;
+          _isOfflineError = isOffline;
+          _videoErrorMessage = isOffline
+              ? "You're offline. Connect to the internet and try again."
+              : "Unable to load this video.";
+        });
+      }
+    }
+  }
+
+  void _videoListener() {
+    if (_videoController == null || !mounted) return;
+    final value = _videoController!.value;
+
+    final pos = value.position.inMilliseconds / 1000.0;
+    final dur = value.duration.inMilliseconds / 1000.0;
+    final isPlaying = value.isPlaying;
+
+    // Check completion condition
+    final isFinished = dur > 0 && (pos >= dur - 0.5 || value.position >= value.duration);
+    if (isFinished && !_completedLessonIndices.contains(_currentLessonIndex)) {
+      _persistWatchProgress(forceCompleted: true);
+      setState(() {
+        _completedLessonIndices.add(_currentLessonIndex);
+      });
+    } else if (dur > 0 && pos >= 3.0 && (pos - _lastSavedProgressSeconds).abs() >= 5.0) {
+      _persistWatchProgress();
+    } else if (!isPlaying && _isPlaying && pos >= 3.0) {
+      _persistWatchProgress();
+    }
+
+    if (mounted) {
+      setState(() {
+        _progressSeconds = pos;
+        if (dur > 0) {
+          _totalSeconds = dur;
+        }
+        _isPlaying = isPlaying;
+      });
+    }
+  }
+
   void _normalizeLessons() {
     if (widget.lessons.isEmpty) {
       _unifiedLessons = [
         const LessonModel(
           number: 1,
-          title: 'Welcome to Junior Robotics Engineer',
+          title: 'Introduction to Robotics',
           duration: '02:45',
           level: 'Beginner',
           type: 'Video Lesson',
@@ -203,6 +473,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
         _totalSeconds = _parseDurationToSeconds(target.duration);
       });
       _authorizeCurrentLesson();
+      _initVideoPlayerForLesson(target);
     }
   }
 
@@ -244,12 +515,23 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
       return;
     }
 
-    setState(() {
-      _isPlaying = !_isPlaying;
-      if (_isPlaying && !_completedLessonIndices.contains(_currentLessonIndex)) {
-        _completedLessonIndices.add(_currentLessonIndex);
+    if (_videoController != null && _videoController!.value.isInitialized) {
+      if (_videoController!.value.isPlaying) {
+        _videoController!.pause();
+      } else {
+        _videoController!.play();
       }
-    });
+    } else {
+      // Re-init playback if needed
+      _initVideoPlayerForLesson(_currentLesson);
+    }
+  }
+
+  void _seekTo(double seconds) {
+    if (_videoController != null && _videoController!.value.isInitialized) {
+      _videoController!.seekTo(Duration(milliseconds: (seconds * 1000).toInt()));
+    }
+    setState(() => _progressSeconds = seconds);
   }
 
   void _cyclePlaybackSpeed() {
@@ -266,6 +548,9 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
         _playbackSpeed = 1.0;
       }
     });
+
+    _videoController?.setPlaybackSpeed(_playbackSpeed);
+
     ScaffoldMessenger.of(context).clearSnackBars();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -276,52 +561,8 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
     );
   }
 
-  void _startOfflineDownload(LessonModel lesson) async {
-    final courseId = widget.course?.id ?? 'course_robotics_01';
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            const SizedBox(
-              width: 16,
-              height: 16,
-              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-            ),
-            const SizedBox(width: 12),
-            Expanded(child: Text('Acquiring DRM License & Downloading for offline...')),
-          ],
-        ),
-        duration: const Duration(seconds: 2),
-        backgroundColor: const Color(0xFF4F46E5),
-      ),
-    );
 
-    final success = await _offlineManager.downloadLessonForOffline(
-      userId: 'kaif_user_4821',
-      courseId: courseId,
-      courseTitle: widget.courseTitle,
-      lesson: lesson,
-    );
 
-    if (mounted) {
-      ScaffoldMessenger.of(context).clearSnackBars();
-      if (success) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('✓ Lesson securely downloaded with DRM offline license!'),
-            backgroundColor: Color(0xFF16A34A),
-          ),
-        );
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Failed to secure offline license. Please check your connection.'),
-            backgroundColor: Color(0xFFEF4444),
-          ),
-        );
-      }
-    }
-  }
 
   void _showEnrollmentPrompt(LessonModel lesson) {
     showModalBottomSheet<void>(
@@ -430,13 +671,12 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
     );
   }
 
-  void _showMoreMenu() {
+     void _showMoreMenu() {
     final lesson = _currentLesson;
-    final isDownloaded = _isLessonDownloaded(lesson);
 
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: context.surfaceBg,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -447,40 +687,37 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
           children: [
             ListTile(
               leading: const Icon(Icons.bookmark_outline_rounded, color: Color(0xFF4F46E5)),
-              title: Text(_isSaved ? 'Remove from Saved' : 'Save Lesson', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600)),
+              title: Text(_isSaved ? 'Remove from Saved' : 'Save Lesson', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600, color: context.textPrimary)),
               onTap: () {
                 Navigator.pop(ctx);
                 setState(() => _isSaved = !_isSaved);
               },
             ),
             ListTile(
-              leading: Icon(
-                isDownloaded ? Icons.offline_pin_rounded : Icons.download_for_offline_outlined,
-                color: const Color(0xFF4F46E5),
-              ),
-              title: Text(
-                isDownloaded ? 'Downloaded (Available Offline)' : 'Download for Offline Learning',
-                style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600),
-              ),
-              subtitle: Text(
-                'Encrypted DRM storage with 30-day offline license',
-                style: GoogleFonts.plusJakartaSans(fontSize: 11, color: const Color(0xFF64748B)),
-              ),
-              onTap: () {
-                Navigator.pop(ctx);
-                if (!isDownloaded) {
-                  _startOfflineDownload(lesson);
-                }
-              },
-            ),
-            ListTile(
               leading: const Icon(Icons.description_outlined, color: Color(0xFF4F46E5)),
-              title: Text('Download Notes & Circuit Diagram', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600)),
+              title: Text('Download Notes & Circuit Diagram', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600, color: context.textPrimary)),
+              subtitle: Text(
+                'Includes schematics, pinout guides & code references',
+                style: GoogleFonts.plusJakartaSans(fontSize: 11, color: context.textSecondary),
+              ),
               onTap: () {
                 Navigator.pop(ctx);
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Downloading study materials...')),
                 );
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.smart_display_outlined, color: Color(0xFF4F46E5)),
+              title: Text('Video Provider', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600, color: context.textPrimary)),
+              subtitle: Text(
+                lesson.video != null
+                    ? '${lesson.video!.provider.displayName} (ID: ${lesson.video!.providerVideoId})'
+                    : 'Edukkit Stream Player',
+                style: GoogleFonts.plusJakartaSans(fontSize: 11, color: context.textSecondary),
+              ),
+              onTap: () {
+                Navigator.pop(ctx);
               },
             ),
             ListTile(
@@ -499,33 +736,41 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
     );
   }
 
+
   void _showAddNoteDialog() {
     final noteTextController = TextEditingController();
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
+        backgroundColor: context.surfaceBg,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text(
           'Add Personal Note 📝',
-          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w800, fontSize: 18),
+          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w800, fontSize: 18, color: context.textPrimary),
         ),
         content: TextField(
           controller: noteTextController,
           maxLines: 4,
+          style: GoogleFonts.plusJakartaSans(color: context.textPrimary),
           decoration: InputDecoration(
             hintText: 'Type your study note or reminder for this lesson...',
+            hintStyle: GoogleFonts.plusJakartaSans(color: context.textSecondary),
             filled: true,
-            fillColor: const Color(0xFFF8FAFC),
+            fillColor: context.surfaceSubtleBg,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+              borderSide: BorderSide(color: context.borderColor),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: context.borderColor),
             ),
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text('Cancel', style: GoogleFonts.plusJakartaSans(color: const Color(0xFF64748B))),
+            child: Text('Cancel', style: GoogleFonts.plusJakartaSans(color: context.textSecondary)),
           ),
           ElevatedButton(
             onPressed: () {
@@ -555,23 +800,23 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
   }
 
   void _submitQuestion() {
-    final q = _qnaController.text.trim();
-    if (q.isEmpty) return;
+    final text = _qnaController.text.trim();
+    if (text.isEmpty) return;
 
     setState(() {
       _qnaThreads.insert(0, {
-        'author': 'You (Student)',
+        'author': 'You (Learner)',
         'avatar': 'Y',
         'time': 'Just now',
-        'question': q,
-        'answer': 'Your question has been submitted to the Edukkit Mentor Team. Expect an answer shortly!',
+        'question': text,
+        'answer': 'Thanks for asking! Our Edukkit robotics instructor will reply to this thread shortly.',
       });
       _qnaController.clear();
     });
 
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Question posted to Q&A discussion!'),
+        content: Text('Your question was posted successfully! 🚀'),
         backgroundColor: Color(0xFF4F46E5),
       ),
     );
@@ -579,8 +824,9 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
 
   @override
   void dispose() {
+    _persistWatchProgress();
     _captureSubscription?.cancel();
-    _secureWindow.disableSecureWindow();
+    _videoController?.dispose();
     _qnaController.dispose();
     super.dispose();
   }
@@ -588,7 +834,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.scaffoldBg,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -626,9 +872,9 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                         Expanded(
                           flex: 2,
                           child: Container(
-                            decoration: const BoxDecoration(
+                            decoration: BoxDecoration(
                               border: Border(
-                                left: BorderSide(color: Color(0xFFE2E8F0), width: 1),
+                                left: BorderSide(color: context.borderColor, width: 1),
                               ),
                             ),
                             child: ListView(
@@ -721,17 +967,17 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
   Widget _buildTopHeader() {
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
-      decoration: const BoxDecoration(
-        color: Colors.white,
+      decoration: BoxDecoration(
+        color: context.surfaceBg,
         border: Border(
-          bottom: BorderSide(color: Color(0xFFF1F5F9), width: 1),
+          bottom: BorderSide(color: context.borderColor, width: 1),
         ),
       ),
       child: Row(
         children: [
           // Back Button
           IconButton(
-            icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Color(0xFF0F172A), size: 19),
+            icon: Icon(Icons.arrow_back_ios_new_rounded, color: context.textPrimary, size: 19),
             onPressed: () => Navigator.of(context).pop(),
           ),
           const SizedBox(width: 4),
@@ -747,7 +993,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 16,
                     fontWeight: FontWeight.w800,
-                    color: const Color(0xFF0F172A),
+                    color: context.textPrimary,
                     letterSpacing: -0.3,
                   ),
                   maxLines: 1,
@@ -795,7 +1041,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                     children: [
                       Icon(
                         _isSaved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
-                        color: _isSaved ? const Color(0xFF4F46E5) : const Color(0xFF475569),
+                        color: _isSaved ? const Color(0xFF4F46E5) : context.textSecondary,
                         size: 20,
                       ),
                       Text(
@@ -803,7 +1049,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 10,
                           fontWeight: FontWeight.w700,
-                          color: _isSaved ? const Color(0xFF4F46E5) : const Color(0xFF475569),
+                          color: _isSaved ? const Color(0xFF4F46E5) : context.textSecondary,
                         ),
                       ),
                     ],
@@ -822,9 +1068,9 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.more_horiz_rounded,
-                        color: Color(0xFF475569),
+                        color: context.textSecondary,
                         size: 20,
                       ),
                       Text(
@@ -832,7 +1078,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 10,
                           fontWeight: FontWeight.w700,
-                          color: const Color(0xFF475569),
+                          color: context.textSecondary,
                         ),
                       ),
                     ],
@@ -850,6 +1096,8 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
   Widget _buildVideoPlayerCard() {
     final lesson = _currentLesson;
     final isLocked = lesson.isLocked && !_isLessonDownloaded(lesson);
+    final isInitialized = _videoController != null && _videoController!.value.isInitialized;
+    final isBuffering = _videoController?.value.isBuffering ?? false;
 
     return Container(
       decoration: BoxDecoration(
@@ -870,32 +1118,177 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // 1. Thumbnail background image
-              Image.asset(
-                lesson.assetThumbnail != null && lesson.assetThumbnail!.isNotEmpty
-                    ? lesson.assetThumbnail!
-                    : 'assets/images/courses/featured_course_banner_artwork.png',
-                fit: BoxFit.cover,
-                errorBuilder: (ctx, err, stack) => Image.asset(
-                  'assets/images/courses/junior_automation.png',
+              // 1. Base Video Surface / Thumbnail / State Views
+              if (isLocked) ...[
+                // Locked Thumbnail
+                Image.asset(
+                  lesson.assetThumbnail != null && lesson.assetThumbnail!.isNotEmpty
+                      ? lesson.assetThumbnail!
+                      : 'assets/images/courses/featured_course_banner_artwork.png',
                   fit: BoxFit.cover,
-                ),
-              ),
-
-              // 2. Dark overlay gradient for video legibility
-              Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.black.withValues(alpha: 0.45),
-                      Colors.transparent,
-                      Colors.black.withValues(alpha: 0.75),
-                    ],
+                  errorBuilder: (ctx, err, stack) => Image.asset(
+                    'assets/images/courses/junior_automation.png',
+                    fit: BoxFit.cover,
                   ),
                 ),
-              ),
+              ] else if (_isVideoLoading) ...[
+                // Clean Loading State
+                Container(
+                  color: const Color(0xFF0F172A),
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(
+                          width: 38,
+                          height: 38,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 3,
+                            color: Color(0xFF4F46E5),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          'Loading lesson...',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ] else if (_hasVideoError) ...[
+                // Clean Error / Offline State with Retry
+                Container(
+                  color: const Color(0xFF0F172A),
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          _isOfflineError ? Icons.wifi_off_rounded : Icons.play_disabled_rounded,
+                          color: const Color(0xFFF87171),
+                          size: 38,
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          _videoErrorMessage ?? 'Unable to load this video.',
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        ElevatedButton.icon(
+                          onPressed: () => _initVideoPlayerForLesson(lesson),
+                          icon: const Icon(Icons.refresh_rounded, size: 16),
+                          label: Text(
+                            'Retry',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF4F46E5),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ] else if (isInitialized) ...[
+                // Actual Video Player Canvas
+                Center(
+                  child: AspectRatio(
+                    aspectRatio: _videoController!.value.aspectRatio > 0
+                        ? _videoController!.value.aspectRatio
+                        : 16 / 9,
+                    child: VideoPlayer(_videoController!),
+                  ),
+                ),
+              ] else ...[
+                // Video Coming Soon / Uploading State
+                Container(
+                  color: const Color(0xFF0F172A),
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF4F46E5).withValues(alpha: 0.15),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: const Color(0xFF4F46E5).withValues(alpha: 0.3),
+                              width: 1.5,
+                            ),
+                          ),
+                          child: const Center(
+                            child: Icon(
+                              Icons.play_circle_outline_rounded,
+                              color: Color(0xFF818CF8),
+                              size: 28,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'Video Lesson Coming Soon',
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'The video for "${lesson.title}" will be available here shortly.',
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
+                            color: const Color(0xFF94A3B8),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+
+              // 2. Dark overlay gradient for video controls legibility
+              if (!isLocked && !_isVideoLoading && !_hasVideoError)
+                Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.black.withValues(alpha: 0.45),
+                        Colors.transparent,
+                        Colors.black.withValues(alpha: 0.75),
+                      ],
+                    ),
+                  ),
+                ),
 
               // 3. Dynamic Watermarking Layer (Anti-Leak Deterrent)
               const DynamicWatermarkLayer(
@@ -911,13 +1304,17 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    // Badge: FREE PREVIEW / LOCKED / OFFLINE
+                    // Provider Badge / FREE PREVIEW / LOCKED
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
                         color: _isLessonDownloaded(lesson)
                             ? const Color(0xFF10B981)
-                            : (isLocked ? const Color(0xFF1E293B) : const Color(0xFF4F46E5)),
+                            : (isLocked
+                                ? const Color(0xFF1E293B)
+                                : (lesson.video?.provider == VideoProviderType.bunny
+                                    ? const Color(0xFFEA580C)
+                                    : const Color(0xFF4F46E5))),
                         borderRadius: BorderRadius.circular(20),
                         boxShadow: const [
                           BoxShadow(
@@ -954,6 +1351,18 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                                 letterSpacing: 0.5,
                               ),
                             ),
+                          ] else if (lesson.video?.provider == VideoProviderType.bunny) ...[
+                            const Icon(Icons.play_circle_filled_rounded, size: 11, color: Colors.white),
+                            const SizedBox(width: 4),
+                            Text(
+                              'BUNNY STREAM',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
                           ] else ...[
                             Text(
                               'FREE PREVIEW',
@@ -975,11 +1384,11 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                         _buildPlayerIconButton(
                           icon: Icons.settings_outlined,
                           onTap: () {
-                            final scheme = _currentEntitlement?.drmScheme.name.toUpperCase() ?? 'WIDEVINE';
-                            final stateName = _securityState.name;
+                            final providerName = lesson.video?.provider.displayName ?? 'Edukkit Player';
+                            final videoId = lesson.video?.providerVideoId ?? 'default';
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
-                                content: Text('Security: $scheme Protected • Status: $stateName (1080p)'),
+                                content: Text('Provider: $providerName • Video ID: $videoId • Stream: HD'),
                                 duration: const Duration(seconds: 2),
                                 backgroundColor: const Color(0xFF4F46E5),
                               ),
@@ -1036,44 +1445,19 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                     ),
                   ),
                 )
-              else
-                // 6. Center Play/Pause or Lock Prompt
+              else if (!isLocked && !_isVideoLoading && !_hasVideoError && isInitialized)
+                // 6. Center Play/Pause or Buffering Spinner
                 Center(
-                  child: isLocked
-                      ? InkWell(
-                          onTap: () => _showEnrollmentPrompt(lesson),
-                          borderRadius: BorderRadius.circular(16),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.75),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: Colors.white30),
-                            ),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(Icons.lock_outline_rounded, color: Colors.white, size: 36),
-                                const SizedBox(height: 6),
-                                Text(
-                                  'Locked Lesson',
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'Tap to unlock course',
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w500,
-                                    color: Colors.white70,
-                                  ),
-                                ),
-                              ],
-                            ),
+                  child: isBuffering
+                      ? Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.6),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            color: Colors.white,
                           ),
                         )
                       : InkWell(
@@ -1100,166 +1484,209 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                             ),
                           ),
                         ),
-                ),
-
-              // 7. Bottom Video Controls Bar
-              Positioned(
-                bottom: 0,
-                left: 0,
-                right: 0,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Red Progress Slider
-                    SliderTheme(
-                      data: SliderThemeData(
-                        trackHeight: 3,
-                        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                        overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
-                        activeTrackColor: const Color(0xFFEF4444),
-                        inactiveTrackColor: Colors.white30,
-                        thumbColor: const Color(0xFFEF4444),
-                        overlayColor: const Color(0x44EF4444),
+                )
+              else if (isLocked)
+                // Lock Prompt
+                Center(
+                  child: InkWell(
+                    onTap: () => _showEnrollmentPrompt(lesson),
+                    borderRadius: BorderRadius.circular(16),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.75),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: Colors.white30),
                       ),
-                      child: Slider(
-                        value: _progressSeconds.clamp(0.0, _totalSeconds),
-                        max: _totalSeconds,
-                        onChanged: isLocked
-                            ? null
-                            : (val) {
-                                setState(() => _progressSeconds = val);
-                              },
-                      ),
-                    ),
-
-                    // Controls Row
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                      child: Row(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          // Play/Pause button
-                          InkWell(
-                            onTap: _togglePlayPause,
-                            child: Icon(
-                              _isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                              color: Colors.white,
-                              size: 20,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-
-                          // Skip Next button
-                          InkWell(
-                            onTap: () {
-                              if (_currentLessonIndex < _unifiedLessons.length - 1) {
-                                _onSelectLesson(_currentLessonIndex + 1);
-                              }
-                            },
-                            child: const Icon(
-                              Icons.skip_next_rounded,
-                              color: Colors.white,
-                              size: 20,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-
-                          // Volume button
-                          InkWell(
-                            onTap: () {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Volume set to 100%'),
-                                  duration: Duration(seconds: 1),
-                                ),
-                              );
-                            },
-                            child: const Icon(
-                              Icons.volume_up_rounded,
-                              color: Colors.white,
-                              size: 19,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-
-                          // Timestamp text (e.g. 01:24 / 02:45)
+                          const Icon(Icons.lock_outline_rounded, color: Colors.white, size: 36),
+                          const SizedBox(height: 6),
                           Text(
-                            '${_formatSeconds(_progressSeconds)} / ${_formatSeconds(_totalSeconds)}',
+                            'Locked Lesson',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Tap to unlock course',
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.white,
-                            ),
-                          ),
-
-                          const Spacer(),
-
-                          // Playback Speed pill (1.0x)
-                          InkWell(
-                            onTap: _cyclePlaybackSpeed,
-                            borderRadius: BorderRadius.circular(6),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: Colors.white24,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                '${_playbackSpeed}x',
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-
-                          // Captions CC icon
-                          InkWell(
-                            onTap: () {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Captions enabled (English)'),
-                                  duration: Duration(seconds: 1),
-                                ),
-                              );
-                            },
-                            child: const Icon(
-                              Icons.closed_caption_outlined,
-                              color: Colors.white,
-                              size: 19,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-
-                          // Fullscreen toggle button
-                          InkWell(
-                            onTap: () {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Fullscreen Mode'),
-                                  duration: Duration(seconds: 1),
-                                ),
-                              );
-                            },
-                            child: const Icon(
-                              Icons.fullscreen_rounded,
-                              color: Colors.white,
-                              size: 20,
+                              fontWeight: FontWeight.w500,
+                              color: Colors.white70,
                             ),
                           ),
                         ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
-              ),
+
+              // 7. Bottom Video Controls Bar
+              if (!isLocked && !_isVideoLoading && !_hasVideoError && isInitialized)
+                Positioned(
+                  bottom: 0,
+                  left: 0,
+                  right: 0,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Red Progress Slider
+                      SliderTheme(
+                        data: SliderThemeData(
+                          trackHeight: 3,
+                          thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+                          overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
+                          activeTrackColor: const Color(0xFFEF4444),
+                          inactiveTrackColor: Colors.white30,
+                          thumbColor: const Color(0xFFEF4444),
+                          overlayColor: const Color(0x44EF4444),
+                        ),
+                        child: Slider(
+                          value: _progressSeconds.clamp(0.0, _totalSeconds > 0 ? _totalSeconds : 1.0),
+                          max: _totalSeconds > 0 ? _totalSeconds : 1.0,
+                          onChanged: (val) {
+                            _seekTo(val);
+                          },
+                        ),
+                      ),
+
+                      // Controls Row
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                        child: Row(
+                          children: [
+                            // Play/Pause button
+                            InkWell(
+                              onTap: _togglePlayPause,
+                              child: Icon(
+                                _isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                                color: Colors.white,
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+
+                            // Skip Next button
+                            InkWell(
+                              onTap: () {
+                                if (_currentLessonIndex < _unifiedLessons.length - 1) {
+                                  _onSelectLesson(_currentLessonIndex + 1);
+                                }
+                              },
+                              child: const Icon(
+                                Icons.skip_next_rounded,
+                                color: Colors.white,
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+
+                            // Volume button
+                            InkWell(
+                              onTap: () {
+                                final currentVol = _videoController?.value.volume ?? 1.0;
+                                final newVol = currentVol > 0 ? 0.0 : 1.0;
+                                _videoController?.setVolume(newVol);
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(newVol == 0 ? 'Muted' : 'Volume: 100%'),
+                                    duration: const Duration(seconds: 1),
+                                  ),
+                                );
+                              },
+                              child: const Icon(
+                                Icons.volume_up_rounded,
+                                color: Colors.white,
+                                size: 19,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+
+                            // Timestamp text (e.g. 01:24 / 02:45)
+                            Text(
+                              '${_formatSeconds(_progressSeconds)} / ${_formatSeconds(_totalSeconds)}',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.white,
+                              ),
+                            ),
+
+                            const Spacer(),
+
+                            // Playback Speed pill (1.0x)
+                            InkWell(
+                              onTap: _cyclePlaybackSpeed,
+                              borderRadius: BorderRadius.circular(6),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: Colors.white24,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  '${_playbackSpeed}x',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+
+                            // Captions CC icon
+                            InkWell(
+                              onTap: () {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Captions enabled (English)'),
+                                    duration: Duration(seconds: 1),
+                                  ),
+                                );
+                              },
+                              child: const Icon(
+                                Icons.closed_caption_outlined,
+                                color: Colors.white,
+                                size: 19,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+
+                            // Fullscreen toggle button
+                            InkWell(
+                              onTap: () {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Toggled Fullscreen Mode'),
+                                    duration: Duration(seconds: 1),
+                                  ),
+                                );
+                              },
+                              child: const Icon(
+                                Icons.fullscreen_rounded,
+                                color: Colors.white,
+                                size: 20,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
             ],
           ),
         ),
       ),
     );
+
   }
 
   Widget _buildPlayerIconButton({required IconData icon, required VoidCallback onTap}) {
@@ -1283,6 +1710,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
     final lesson = _currentLesson;
     final isCompleted = _completedLessonIndices.contains(_currentLessonIndex);
     final isDownloaded = _isLessonDownloaded(lesson);
+    final isDark = context.isDarkMode;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1296,7 +1724,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 17.5,
                   fontWeight: FontWeight.w800,
-                  color: const Color(0xFF0F172A),
+                  color: context.textPrimary,
                   letterSpacing: -0.3,
                   height: 1.25,
                 ),
@@ -1307,7 +1735,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFDCFCE7),
+                  color: isDark ? const Color(0xFF052E16) : const Color(0xFFDCFCE7),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
@@ -1320,7 +1748,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
-                        color: const Color(0xFF15803D),
+                        color: const Color(0xFF16A34A),
                       ),
                     ),
                   ],
@@ -1334,14 +1762,14 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
         // Metadata Pills Row
         Row(
           children: [
-            _buildMetaBadge(lesson.type.isNotEmpty ? lesson.type : 'Video Lesson', const Color(0xFFEEF2FF), const Color(0xFF4F46E5)),
+            _buildMetaBadge(lesson.type.isNotEmpty ? lesson.type : 'Video Lesson', isDark ? context.surfaceSubtleBg : const Color(0xFFEEF2FF), const Color(0xFF4F46E5)),
             const SizedBox(width: 8),
-            _buildMetaBadge(lesson.level.isNotEmpty ? lesson.level : 'Beginner', const Color(0xFFF1F5F9), const Color(0xFF475569)),
+            _buildMetaBadge(lesson.level.isNotEmpty ? lesson.level : 'Beginner', isDark ? context.surfaceSubtleBg : const Color(0xFFF1F5F9), context.textSecondary),
             const SizedBox(width: 8),
-            _buildMetaBadge(lesson.duration, const Color(0xFFF1F5F9), const Color(0xFF475569)),
+            _buildMetaBadge(lesson.duration, isDark ? context.surfaceSubtleBg : const Color(0xFFF1F5F9), context.textSecondary),
             if (isDownloaded) ...[
               const SizedBox(width: 8),
-              _buildMetaBadge('Offline DRM Ready', const Color(0xFFDCFCE7), const Color(0xFF15803D)),
+              _buildMetaBadge('Offline DRM Ready', isDark ? const Color(0xFF052E16) : const Color(0xFFDCFCE7), const Color(0xFF16A34A)),
             ],
           ],
         ),
@@ -1379,7 +1807,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
 
     return Container(
       height: 44,
-      color: Colors.white,
+      color: context.surfaceBg,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1408,7 +1836,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                       Icon(
                         tab['icon'] as IconData,
                         size: 16,
-                        color: isSelected ? const Color(0xFF4F46E5) : const Color(0xFF64748B),
+                        color: isSelected ? const Color(0xFF4F46E5) : context.textSecondary,
                       ),
                       const SizedBox(width: 6),
                       Text(
@@ -1416,7 +1844,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 13,
                           fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                          color: isSelected ? const Color(0xFF4F46E5) : const Color(0xFF64748B),
+                          color: isSelected ? const Color(0xFF4F46E5) : context.textSecondary,
                         ),
                       ),
                     ],
@@ -1456,9 +1884,9 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: context.cardBg,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: context.borderColor),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1468,7 +1896,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 15,
                   fontWeight: FontWeight.w800,
-                  color: const Color(0xFF0F172A),
+                  color: context.textPrimary,
                 ),
               ),
               const SizedBox(height: 12),
@@ -1483,9 +1911,9 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: context.cardBg,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: context.borderColor),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1495,7 +1923,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 14,
                   fontWeight: FontWeight.w800,
-                  color: const Color(0xFF0F172A),
+                  color: context.textPrimary,
                 ),
               ),
               const SizedBox(height: 8),
@@ -1504,7 +1932,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w500,
-                  color: const Color(0xFF64748B),
+                  color: context.textSecondary,
                   height: 1.45,
                 ),
               ),
@@ -1525,8 +1953,8 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
             margin: const EdgeInsets.only(top: 2),
             width: 18,
             height: 18,
-            decoration: const BoxDecoration(
-              color: Color(0xFFEEF2FF),
+            decoration: BoxDecoration(
+              color: context.isDarkMode ? context.surfaceSubtleBg : const Color(0xFFEEF2FF),
               shape: BoxShape.circle,
             ),
             child: const Icon(Icons.check_rounded, size: 12, color: Color(0xFF4F46E5)),
@@ -1538,7 +1966,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
-                color: const Color(0xFF334155),
+                color: context.textPrimary,
               ),
             ),
           ),
@@ -1560,7 +1988,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 16,
                 fontWeight: FontWeight.w800,
-                color: const Color(0xFF0F172A),
+                color: context.textPrimary,
               ),
             ),
             TextButton.icon(
@@ -1590,9 +2018,9 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: context.cardBg,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: context.borderColor),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1602,7 +2030,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                   Container(
                     padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFEEF2FF),
+                      color: context.isDarkMode ? context.surfaceSubtleBg : const Color(0xFFEEF2FF),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: const Icon(Icons.assignment_turned_in_rounded, size: 16, color: Color(0xFF4F46E5)),
@@ -1613,7 +2041,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 14,
                       fontWeight: FontWeight.w800,
-                      color: const Color(0xFF0F172A),
+                      color: context.textPrimary,
                     ),
                   ),
                 ],
@@ -1633,9 +2061,9 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: const Color(0xFFFEF3C7),
+              color: context.isDarkMode ? const Color(0xFF3B2D00) : const Color(0xFFFEF3C7),
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: const Color(0xFFFDE68A)),
+              border: Border.all(color: context.isDarkMode ? const Color(0xFF78350F) : const Color(0xFFFDE68A)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1645,7 +2073,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w800,
-                    color: const Color(0xFF92400E),
+                    color: context.isDarkMode ? const Color(0xFFFDE68A) : const Color(0xFF92400E),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -1657,7 +2085,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: const Color(0xFF78350F),
+                        color: context.isDarkMode ? const Color(0xFFFDE68A) : const Color(0xFF78350F),
                       ),
                     ),
                   ),
@@ -1703,7 +2131,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w500,
-                color: const Color(0xFF334155),
+                color: context.textPrimary,
                 height: 1.35,
               ),
             ),
@@ -1729,7 +2157,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 16,
                 fontWeight: FontWeight.w800,
-                color: const Color(0xFF0F172A),
+                color: context.textPrimary,
               ),
             ),
             Row(
@@ -1762,14 +2190,14 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
           width: double.infinity,
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: context.cardBg,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
-            boxShadow: const [
+            border: Border.all(color: context.borderColor),
+            boxShadow: [
               BoxShadow(
-                color: Color(0x0A000000),
+                color: context.isDarkMode ? const Color(0x28000000) : const Color(0x0A000000),
                 blurRadius: 10,
-                offset: Offset(0, 4),
+                offset: const Offset(0, 4),
               ),
             ],
           ),
@@ -1794,20 +2222,20 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
+                        color: context.surfaceSubtleBg,
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Icon(Icons.info_outline_rounded, size: 13, color: Color(0xFF64748B)),
+                          Icon(Icons.info_outline_rounded, size: 13, color: context.textSecondary),
                           const SizedBox(width: 6),
                           Text(
                             'Pinout: Arduino Uno ➔ L298N Motor Driver ➔ TT Motors',
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
-                              color: const Color(0xFF475569),
+                              color: context.textSecondary,
                             ),
                           ),
                         ],
@@ -1820,14 +2248,14 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                   child: Center(
                     child: Column(
                       children: [
-                        const Icon(Icons.schema_outlined, size: 40, color: Color(0xFF94A3B8)),
+                        Icon(Icons.schema_outlined, size: 40, color: context.textSecondary),
                         const SizedBox(height: 8),
                         Text(
                           'Circuit diagram will be available for this lesson.',
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            color: const Color(0xFF64748B),
+                            color: context.textSecondary,
                           ),
                         ),
                       ],
@@ -1843,7 +2271,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
     showDialog<void>(
       context: context,
       builder: (ctx) => Dialog(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceBg,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -1853,8 +2281,8 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('Circuit Diagram Zoom', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w800, fontSize: 16)),
-                  IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => Navigator.pop(ctx)),
+                  Text('Circuit Diagram Zoom', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w800, fontSize: 16, color: context.textPrimary)),
+                  IconButton(icon: Icon(Icons.close_rounded, color: context.textPrimary), onPressed: () => Navigator.pop(ctx)),
                 ],
               ),
               const SizedBox(height: 8),
@@ -1891,7 +2319,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
           style: GoogleFonts.plusJakartaSans(
             fontSize: 16,
             fontWeight: FontWeight.w800,
-            color: const Color(0xFF0F172A),
+            color: context.textPrimary,
           ),
         ),
         const SizedBox(height: 10),
@@ -1900,9 +2328,9 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
             margin: const EdgeInsets.only(bottom: 10),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: context.cardBg,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              border: Border.all(color: context.borderColor),
             ),
             child: Row(
               children: [
@@ -1924,7 +2352,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
-                          color: const Color(0xFF0F172A),
+                          color: context.textPrimary,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -1935,7 +2363,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 11,
                           fontWeight: FontWeight.w500,
-                          color: const Color(0xFF64748B),
+                          color: context.textSecondary,
                         ),
                       ),
                     ],
@@ -1970,7 +2398,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
           style: GoogleFonts.plusJakartaSans(
             fontSize: 16,
             fontWeight: FontWeight.w800,
-            color: const Color(0xFF0F172A),
+            color: context.textPrimary,
           ),
         ),
         const SizedBox(height: 2),
@@ -1979,7 +2407,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
           style: GoogleFonts.plusJakartaSans(
             fontSize: 12,
             fontWeight: FontWeight.w500,
-            color: const Color(0xFF64748B),
+            color: context.textSecondary,
           ),
         ),
         const SizedBox(height: 12),
@@ -1990,19 +2418,20 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
             Expanded(
               child: TextField(
                 controller: _qnaController,
-                style: GoogleFonts.plusJakartaSans(fontSize: 13),
+                style: GoogleFonts.plusJakartaSans(fontSize: 13, color: context.textPrimary),
                 decoration: InputDecoration(
                   hintText: 'Type your doubt here...',
+                  hintStyle: GoogleFonts.plusJakartaSans(color: context.textSecondary),
                   filled: true,
-                  fillColor: Colors.white,
+                  fillColor: context.cardBg,
                   contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                    borderSide: BorderSide(color: context.borderColor),
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                    borderSide: BorderSide(color: context.borderColor),
                   ),
                 ),
               ),
@@ -2035,9 +2464,9 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
             margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: context.cardBg,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              border: Border.all(color: context.borderColor),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -2046,7 +2475,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                   children: [
                     CircleAvatar(
                       radius: 13,
-                      backgroundColor: const Color(0xFFEEF2FF),
+                      backgroundColor: context.isDarkMode ? context.surfaceSubtleBg : const Color(0xFFEEF2FF),
                       child: Text(
                         thread['avatar']!,
                         style: GoogleFonts.plusJakartaSans(
@@ -2062,7 +2491,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
-                        color: const Color(0xFF0F172A),
+                        color: context.textPrimary,
                       ),
                     ),
                     const Spacer(),
@@ -2071,7 +2500,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w500,
-                        color: const Color(0xFF94A3B8),
+                        color: context.textSecondary,
                       ),
                     ),
                   ],
@@ -2082,14 +2511,14 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
-                    color: const Color(0xFF334155),
+                    color: context.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 6),
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
+                    color: context.surfaceSubtleBg,
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Row(
@@ -2103,7 +2532,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w500,
-                            color: const Color(0xFF475569),
+                            color: context.textSecondary,
                             height: 1.35,
                           ),
                         ),
@@ -2132,14 +2561,14 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 16.5,
                 fontWeight: FontWeight.w800,
-                color: const Color(0xFF0F172A),
+                color: context.textPrimary,
                 letterSpacing: -0.3,
               ),
             ),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
-                color: const Color(0xFFF1F5F9),
+                color: context.isDarkMode ? context.surfaceSubtleBg : const Color(0xFFF1F5F9),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Text(
@@ -2147,7 +2576,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
-                  color: const Color(0xFF64748B),
+                  color: context.textSecondary,
                 ),
               ),
             ),
@@ -2165,10 +2594,12 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
           return Container(
             margin: const EdgeInsets.only(bottom: 10),
             decoration: BoxDecoration(
-              color: isSelected ? const Color(0xFFEEF2FF) : Colors.white,
+              color: isSelected
+                  ? (context.isDarkMode ? const Color(0xFF2E236C) : const Color(0xFFEEF2FF))
+                  : context.cardBg,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: isSelected ? const Color(0xFFC7D2FE) : const Color(0xFFE2E8F0),
+                color: isSelected ? const Color(0xFF818CF8) : context.borderColor,
                 width: isSelected ? 1.5 : 1,
               ),
             ),
@@ -2187,7 +2618,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 13,
                           fontWeight: FontWeight.w800,
-                          color: isSelected ? const Color(0xFF4F46E5) : const Color(0xFF64748B),
+                          color: isSelected ? const Color(0xFF4F46E5) : context.textSecondary,
                         ),
                       ),
                     ),
@@ -2209,8 +2640,8 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                             errorBuilder: (ctx, err, stack) => Container(
                               width: 64,
                               height: 44,
-                              color: const Color(0xFFE2E8F0),
-                              child: const Icon(Icons.play_circle_outline, size: 20, color: Color(0xFF64748B)),
+                              color: context.surfaceSubtleBg,
+                              child: Icon(Icons.play_circle_outline, size: 20, color: context.textSecondary),
                             ),
                           ),
                         ),
@@ -2245,7 +2676,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 12.5,
                               fontWeight: isSelected ? FontWeight.w800 : FontWeight.w700,
-                              color: isSelected ? const Color(0xFF4F46E5) : const Color(0xFF0F172A),
+                              color: isSelected ? const Color(0xFF818CF8) : context.textPrimary,
                             ),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
@@ -2257,8 +2688,10 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                 decoration: BoxDecoration(
                                   color: isDownloaded
-                                      ? const Color(0xFFDCFCE7)
-                                      : (lesson.isLocked ? const Color(0xFFF1F5F9) : const Color(0xFFEEF2FF)),
+                                      ? (context.isDarkMode ? const Color(0xFF052E16) : const Color(0xFFDCFCE7))
+                                      : (lesson.isLocked
+                                          ? (context.isDarkMode ? context.surfaceSubtleBg : const Color(0xFFF1F5F9))
+                                          : (context.isDarkMode ? const Color(0xFF1E1B4B) : const Color(0xFFEEF2FF))),
                                   borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Text(
@@ -2269,8 +2702,8 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                                     fontSize: 8.5,
                                     fontWeight: FontWeight.w800,
                                     color: isDownloaded
-                                        ? const Color(0xFF15803D)
-                                        : (lesson.isLocked ? const Color(0xFF64748B) : const Color(0xFF4F46E5)),
+                                        ? const Color(0xFF16A34A)
+                                        : (lesson.isLocked ? context.textSecondary : const Color(0xFF818CF8)),
                                   ),
                                 ),
                               ),
@@ -2280,7 +2713,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w500,
-                                  color: const Color(0xFF64748B),
+                                  color: context.textSecondary,
                                 ),
                               ),
                             ],
@@ -2293,8 +2726,8 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                     if (isCompleted)
                       Container(
                         padding: const EdgeInsets.all(2),
-                        decoration: const BoxDecoration(
-                          color: Color(0xFFDCFCE7),
+                        decoration: BoxDecoration(
+                          color: context.isDarkMode ? const Color(0xFF052E16) : const Color(0xFFDCFCE7),
                           shape: BoxShape.circle,
                         ),
                         child: const Icon(
@@ -2326,7 +2759,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
           child: Container(
             padding: const EdgeInsets.symmetric(vertical: 10),
             decoration: BoxDecoration(
-              color: const Color(0xFFEEF2FF),
+              color: context.isDarkMode ? context.surfaceSubtleBg : const Color(0xFFEEF2FF),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
@@ -2353,9 +2786,9 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardBg,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: context.borderColor),
       ),
       child: Row(
         children: [
@@ -2368,7 +2801,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
-                    color: const Color(0xFF0F172A),
+                    color: context.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -2377,7 +2810,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w500,
-                    color: const Color(0xFF64748B),
+                    color: context.textSecondary,
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -2420,6 +2853,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
   Widget _buildPrevNextNavigationButtons() {
     final hasPrev = _currentLessonIndex > 0;
     final hasNext = _currentLessonIndex < _unifiedLessons.length - 1;
+    final isDark = context.isDarkMode;
 
     return Row(
       children: [
@@ -2434,9 +2868,11 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                     }
                   : null,
               style: OutlinedButton.styleFrom(
-                backgroundColor: hasPrev ? const Color(0xFFEEF2FF) : const Color(0xFFF1F5F9),
+                backgroundColor: hasPrev
+                    ? (isDark ? context.surfaceSubtleBg : const Color(0xFFEEF2FF))
+                    : (isDark ? context.cardBg : const Color(0xFFF1F5F9)),
                 side: BorderSide(
-                  color: hasPrev ? const Color(0xFFC7D2FE) : const Color(0xFFE2E8F0),
+                  color: hasPrev ? const Color(0xFF818CF8) : context.borderColor,
                 ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
@@ -2448,7 +2884,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                   Icon(
                     Icons.arrow_back_rounded,
                     size: 16,
-                    color: hasPrev ? const Color(0xFF4F46E5) : const Color(0xFF94A3B8),
+                    color: hasPrev ? (isDark ? const Color(0xFF818CF8) : const Color(0xFF4F46E5)) : context.textSecondary,
                   ),
                   const SizedBox(width: 6),
                   Text(
@@ -2456,7 +2892,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
-                      color: hasPrev ? const Color(0xFF4F46E5) : const Color(0xFF94A3B8),
+                      color: hasPrev ? (isDark ? const Color(0xFF818CF8) : const Color(0xFF4F46E5)) : context.textSecondary,
                     ),
                   ),
                 ],
@@ -2478,7 +2914,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
                     }
                   : null,
               style: ElevatedButton.styleFrom(
-                backgroundColor: hasNext ? const Color(0xFF4F46E5) : const Color(0xFF94A3B8),
+                backgroundColor: hasNext ? const Color(0xFF4F46E5) : (isDark ? context.surfaceSubtleBg : const Color(0xFF94A3B8)),
                 elevation: hasNext ? 2 : 0,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
@@ -2510,3 +2946,4 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
     );
   }
 }
+

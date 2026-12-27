@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../core/core.dart';
+import '../../models/diy_kit_video_model.dart';
+import '../../services/api_service.dart';
 import '../../shared/widgets/edukkit_bottom_navigation_bar.dart';
-import '../courses/lesson_player_screen.dart';
-import 'data/diy_kits_data.dart';
+import '../courses/diy_video_player_screen.dart';
+import '../main_navigation_screen.dart';
+import 'models/store_models.dart';
+import 'store_checkout_screen.dart';
 import 'store_screen.dart';
 
 /// Dedicated Edukkit DIY Kits Page (Maker Hub / Workshop)
@@ -17,28 +22,49 @@ class DiyKitsScreen extends StatefulWidget {
 }
 
 class _DiyKitsScreenState extends State<DiyKitsScreen> {
-  int _currentNavIndex = 0; // Home tab active by default
+  final int _currentNavIndex = 0; // Home tab active by default
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _kitsSectionKey = GlobalKey();
+  final ApiService _apiService = ApiService();
+  List<DiyKitVideoModel> _freeVideos = [];
+  List<StoreProduct> _physicalKits = [];
+  bool _isLoadingVideos = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLiveData();
+  }
+
+  Future<void> _loadLiveData() async {
+    try {
+      final results = await Future.wait([
+        _apiService.getDiyKitVideos(),
+        _apiService.getProducts(productType: 'diy_kit'),
+      ]);
+      if (mounted) {
+        setState(() {
+          _freeVideos = results[0] as List<DiyKitVideoModel>;
+          _physicalKits = results[1] as List<StoreProduct>;
+          _isLoadingVideos = false;
+        });
+      }
+    } catch (e) {
+      debugPrint('[DiyKitsScreen] Error loading videos: $e');
+      if (mounted) {
+        setState(() => _isLoadingVideos = false);
+      }
+    }
+  }
 
   void _onNavTap(int index) {
-    if (index == _currentNavIndex) return;
-    setState(() => _currentNavIndex = index);
-    if (index == 0) {
-      Navigator.of(context).popUntil((route) => route.isFirst);
-    } else if (index == 4) {
-      Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => const StoreScreen()),
-      );
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Switched to navigation tab $index'),
-          duration: const Duration(seconds: 1),
-        ),
-      );
-    }
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MainNavigationScreen(initialIndex: index),
+      ),
+      (route) => false,
+    );
   }
 
   void _scrollToKits() {
@@ -47,42 +73,25 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
       Scrollable.ensureVisible(
         context,
         duration: const Duration(milliseconds: 500),
-        curve: Curves.easeInOutCubic,
+        curve: Curves.easeInOut,
       );
     }
   }
 
-  void _openFreeVideo(DiyVideoModel video) {
+  void _openFreeVideo(DiyKitVideoModel video) {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => LessonPlayerScreen(
-          courseTitle: 'Free DIY Video: ${video.title}',
-          initialLessonTitle: video.title,
-          lessons: [
-            {
-              'id': video.id,
-              'title': video.title,
-              'duration': video.duration,
-              'videoUrl': video.videoUrl,
-              'isFree': true,
-            }
-          ],
-        ),
+        builder: (_) => DiyVideoPlayerScreen(video: video),
       ),
     );
   }
 
-  void _openStoreKit(DiyKitModel kit) {
+  void _openStoreKit(StoreProduct kit) {
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => const StoreScreen()),
-    );
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Opening ${kit.title} in Store...'),
-        backgroundColor: const Color(0xFF4F46E5),
-        duration: const Duration(seconds: 1),
+      MaterialPageRoute(
+        builder: (_) => StoreCheckoutScreen(directBuyProduct: kit),
       ),
     );
   }
@@ -95,11 +104,10 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final freeVideos = DiyKitsData.freeVideoClasses;
-    final physicalKits = DiyKitsData.diyPhysicalKits;
+    final physicalKits = _physicalKits;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.scaffoldBg,
       body: SafeArea(
         bottom: false,
         child: Stack(
@@ -126,23 +134,25 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
                   const SizedBox(height: 24),
 
                   // 3. FREE VIDEO CLASSES 🎥
-                  _buildFreeVideoClassesSection(freeVideos),
+                  _buildFreeVideoClassesSection(_freeVideos),
 
-                  const SizedBox(height: 24),
+                  if (AppConfig.showStore && physicalKits.isNotEmpty) ...[
+                    const SizedBox(height: 24),
 
-                  // 4. BUSINESS FLOW BANNER (FREE VIDEO -> GET KIT -> BUILD)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: _buildBusinessFlowBanner(),
-                  ),
+                    // 4. BUSINESS FLOW BANNER (FREE VIDEO -> GET KIT -> BUILD)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: _buildBusinessFlowBanner(),
+                    ),
 
-                  const SizedBox(height: 24),
+                    const SizedBox(height: 24),
 
-                  // 5. OUR DIY KITS
-                  Container(
-                    key: _kitsSectionKey,
-                    child: _buildOurDiyKitsSection(physicalKits),
-                  ),
+                    // 5. OUR DIY KITS
+                    Container(
+                      key: _kitsSectionKey,
+                      child: _buildOurDiyKitsSection(physicalKits),
+                    ),
+                  ],
 
                   const SizedBox(height: 24),
 
@@ -190,18 +200,18 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
           Row(
             children: [
               Material(
-                color: Colors.white,
+                color: context.cardBg,
                 borderRadius: BorderRadius.circular(12),
                 elevation: 1,
                 shadowColor: Colors.black.withValues(alpha: 0.06),
                 child: InkWell(
                   onTap: () => Navigator.of(context).pop(),
                   borderRadius: BorderRadius.circular(12),
-                  child: const Padding(
-                    padding: EdgeInsets.all(8.0),
+                  child: Padding(
+                    padding: const EdgeInsets.all(8.0),
                     child: Icon(
                       Icons.arrow_back_rounded,
-                      color: Color(0xFF0F172A),
+                      color: context.buttonIconColor,
                       size: 20,
                     ),
                   ),
@@ -216,7 +226,7 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 17,
                       fontWeight: FontWeight.w800,
-                      color: const Color(0xFF0F172A),
+                      color: context.textPrimary,
                       letterSpacing: -0.3,
                     ),
                   ),
@@ -226,7 +236,7 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w600,
-                      color: const Color(0xFF64748B),
+                      color: context.textSecondary,
                     ),
                   ),
                 ],
@@ -238,6 +248,7 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
           Row(
             children: [
               _buildHeaderIconButton(
+                context: context,
                 icon: Icons.search_rounded,
                 onTap: () {
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -250,6 +261,7 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
               ),
               const SizedBox(width: 8),
               _buildHeaderIconButton(
+                context: context,
                 icon: Icons.shopping_cart_outlined,
                 onTap: () {
                   Navigator.push(
@@ -265,13 +277,14 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
     );
   }
 
-  Widget _buildHeaderIconButton({required IconData icon, required VoidCallback onTap}) {
+  Widget _buildHeaderIconButton({required BuildContext context, required IconData icon, required VoidCallback onTap}) {
     return Container(
       width: 40,
       height: 40,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardBg,
         shape: BoxShape.circle,
+        border: Border.all(color: context.borderColor),
         boxShadow: const [
           BoxShadow(
             color: Color(0x0F000000),
@@ -281,7 +294,7 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
         ],
       ),
       child: IconButton(
-        icon: Icon(icon, color: const Color(0xFF0F172A), size: 19),
+        icon: Icon(icon, color: context.buttonIconColor, size: 19),
         onPressed: onTap,
       ),
     );
@@ -436,7 +449,7 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
   }
 
   // ── 3. FREE VIDEO CLASSES 🎥 ──────────────────────────────────────────
-  Widget _buildFreeVideoClassesSection(List<DiyVideoModel> videos) {
+  Widget _buildFreeVideoClassesSection(List<DiyKitVideoModel> videos) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -454,7 +467,7 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
-                      color: const Color(0xFF0F172A),
+                      color: context.textPrimary,
                       letterSpacing: -0.3,
                     ),
                   ),
@@ -485,7 +498,7 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w500,
-                  color: const Color(0xFF64748B),
+                  color: context.textSecondary,
                 ),
               ),
             ],
@@ -494,39 +507,70 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
 
         const SizedBox(height: 14),
 
-        // Horizontal Video Cards List
-        SizedBox(
-          height: 236,
-          child: ListView.separated(
+        if (_isLoadingVideos)
+          const SizedBox(
+            height: 160,
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (videos.isEmpty)
+          Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            scrollDirection: Axis.horizontal,
-            itemCount: videos.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 14),
-            itemBuilder: (context, index) {
-              final video = videos[index];
-              return _buildVideoCard(video);
-            },
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: context.cardBg,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: context.borderColor),
+              ),
+              child: Text(
+                'Free DIY Kit videos will appear here once published.',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: context.textSecondary,
+                ),
+              ),
+            ),
+          )
+        else
+          // Horizontal Video Cards List
+          SizedBox(
+            height: 236,
+            child: ListView.separated(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              scrollDirection: Axis.horizontal,
+              itemCount: videos.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 14),
+              itemBuilder: (context, index) {
+                final video = videos[index];
+                return _buildVideoCard(video);
+              },
+            ),
           ),
-        ),
       ],
     );
   }
 
-  Widget _buildVideoCard(DiyVideoModel video) {
+  Widget _buildVideoCard(DiyKitVideoModel video) {
+    final isDark = context.isDarkMode;
+    final thumbUrl = video.thumbnailUrl;
+
     return Container(
       width: 240,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardBg,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: const Color(0xFFE2E8F0),
+          color: context.borderColor,
           width: 1,
         ),
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
-            color: Color(0x0A000000),
+            color: isDark ? const Color(0x28000000) : const Color(0x0A000000),
             blurRadius: 10,
-            offset: Offset(0, 4),
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -545,16 +589,22 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
                   Container(
                     height: 130,
                     width: double.infinity,
-                    color: const Color(0xFFEEF2FF),
-                    child: Image.asset(
-                      video.assetPath,
-                      fit: BoxFit.cover,
-                      errorBuilder: (ctx, err, stack) => const Icon(
-                        Icons.smart_display_rounded,
-                        size: 48,
-                        color: Color(0xFF6366F1),
-                      ),
-                    ),
+                    color: isDark ? context.surfaceSubtleBg : const Color(0xFFEEF2FF),
+                    child: (thumbUrl != null && thumbUrl.isNotEmpty)
+                        ? Image.network(
+                            thumbUrl,
+                            fit: BoxFit.cover,
+                            errorBuilder: (ctx, err, stack) => const Icon(
+                              Icons.smart_display_rounded,
+                              size: 40,
+                              color: Color(0xFF4F46E5),
+                            ),
+                          )
+                        : const Icon(
+                            Icons.smart_display_rounded,
+                            size: 40,
+                            color: Color(0xFF4F46E5),
+                          ),
                   ),
 
                   // Dark gradient tint over image
@@ -665,7 +715,7 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w800,
-                        color: const Color(0xFF0F172A),
+                        color: context.textPrimary,
                         height: 1.25,
                       ),
                       maxLines: 2,
@@ -684,11 +734,11 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
                         ),
                         const SizedBox(width: 5),
                         Text(
-                          video.level,
+                          video.isFree ? 'Free Guide' : 'DIY Guide',
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
-                            color: const Color(0xFF64748B),
+                            color: context.textSecondary,
                           ),
                         ),
                         const Spacer(),
@@ -714,17 +764,21 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
 
   // ── 4. BUSINESS FLOW BANNER (Connecting Video to Kit) ────────────────
   Widget _buildBusinessFlowBanner() {
+    final isDark = context.isDarkMode;
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFFEEF2FF), Color(0xFFE0E7FF)],
+        gradient: LinearGradient(
+          colors: isDark
+              ? [const Color(0xFF1E1B4B).withValues(alpha: 0.8), const Color(0xFF312E81).withValues(alpha: 0.6)]
+              : [const Color(0xFFEEF2FF), const Color(0xFFE0E7FF)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: const Color(0xFFC7D2FE),
+          color: isDark ? const Color(0xFF4338CA) : const Color(0xFFC7D2FE),
           width: 1,
         ),
       ),
@@ -747,7 +801,7 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
             style: GoogleFonts.plusJakartaSans(
               fontSize: 11.5,
               fontWeight: FontWeight.w500,
-              color: const Color(0xFF4338CA),
+              color: isDark ? const Color(0xFFC7D2FE) : const Color(0xFF4338CA),
               height: 1.35,
             ),
           ),
@@ -757,6 +811,8 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
   }
 
   Widget _buildFlowStep(IconData icon, String label) {
+    final isDark = context.isDarkMode;
+
     return Column(
       children: [
         Icon(icon, size: 20, color: const Color(0xFF4F46E5)),
@@ -766,7 +822,7 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
           style: GoogleFonts.plusJakartaSans(
             fontSize: 10.5,
             fontWeight: FontWeight.w800,
-            color: const Color(0xFF1E1B4B),
+            color: isDark ? Colors.white : const Color(0xFF1E1B4B),
           ),
         ),
       ],
@@ -774,7 +830,7 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
   }
 
   // ── 5. OUR DIY KITS SECTION ───────────────────────────────────────────
-  Widget _buildOurDiyKitsSection(List<DiyKitModel> kits) {
+  Widget _buildOurDiyKitsSection(List<StoreProduct> kits) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -789,7 +845,7 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 18,
                   fontWeight: FontWeight.w800,
-                  color: const Color(0xFF0F172A),
+                  color: context.textPrimary,
                   letterSpacing: -0.3,
                 ),
               ),
@@ -837,20 +893,23 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
     );
   }
 
-  Widget _buildKitProductCard(DiyKitModel kit) {
+  Widget _buildKitProductCard(StoreProduct kit) {
+    final isDark = context.isDarkMode;
+    final imgUrl = kit.images.isNotEmpty ? kit.images.first : '';
+
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardBg,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: const Color(0xFFE2E8F0),
+          color: context.borderColor,
           width: 1,
         ),
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
-            color: Color(0x0A000000),
+            color: isDark ? const Color(0x28000000) : const Color(0x0A000000),
             blurRadius: 10,
-            offset: Offset(0, 4),
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -869,20 +928,26 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
                   width: 90,
                   height: 90,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF1F5F9),
+                    color: isDark ? context.surfaceSubtleBg : const Color(0xFFF1F5F9),
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(14),
-                    child: Image.asset(
-                      kit.assetPath,
-                      fit: BoxFit.cover,
-                      errorBuilder: (ctx, err, stack) => const Icon(
-                        Icons.inventory_2_outlined,
-                        size: 40,
-                        color: Color(0xFF94A3B8),
-                      ),
-                    ),
+                    child: imgUrl.startsWith('http')
+                        ? Image.network(
+                            imgUrl,
+                            fit: BoxFit.cover,
+                            errorBuilder: (ctx, err, stack) => Icon(
+                              Icons.inventory_2_outlined,
+                              size: 40,
+                              color: context.textSecondary,
+                            ),
+                          )
+                        : Icon(
+                            Icons.inventory_2_outlined,
+                            size: 40,
+                            color: context.textSecondary,
+                          ),
                   ),
                 ),
 
@@ -894,11 +959,11 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        kit.title,
+                        kit.name,
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 14.5,
                           fontWeight: FontWeight.w800,
-                          color: const Color(0xFF0F172A),
+                          color: context.textPrimary,
                           height: 1.2,
                         ),
                         maxLines: 2,
@@ -906,11 +971,11 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '${kit.level}  ·  ${kit.buildTime}',
+                        '${kit.kitDifficulty}  ·  Free Courier Delivery',
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w600,
-                          color: const Color(0xFF64748B),
+                          color: context.textSecondary,
                         ),
                       ),
                       const SizedBox(height: 10),
@@ -918,7 +983,7 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            kit.priceText,
+                            '₹${kit.price.toInt()}',
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 16,
                               fontWeight: FontWeight.w800,
@@ -942,7 +1007,7 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  'View Kit',
+                                  'Buy Kit',
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w800,
@@ -988,7 +1053,7 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
           style: GoogleFonts.plusJakartaSans(
             fontSize: 16.5,
             fontWeight: FontWeight.w800,
-            color: const Color(0xFF0F172A),
+            color: context.textPrimary,
             letterSpacing: -0.3,
           ),
         ),
@@ -996,10 +1061,10 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: context.cardBg,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
-              color: const Color(0xFFE2E8F0),
+              color: context.borderColor,
               width: 1,
             ),
           ),
@@ -1020,8 +1085,8 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
                   Container(
                     width: 28,
                     height: 28,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFEEF2FF),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF4F46E5).withValues(alpha: 0.15),
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(
@@ -1041,7 +1106,7 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w800,
-                            color: const Color(0xFF0F172A),
+                            color: context.textPrimary,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -1051,7 +1116,7 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 10,
                             fontWeight: FontWeight.w500,
-                            color: const Color(0xFF64748B),
+                            color: context.textSecondary,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -1182,3 +1247,4 @@ class _DiyKitsScreenState extends State<DiyKitsScreen> {
     );
   }
 }
+

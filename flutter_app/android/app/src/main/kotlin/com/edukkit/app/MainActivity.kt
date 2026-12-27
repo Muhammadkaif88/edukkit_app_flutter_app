@@ -1,4 +1,4 @@
-package com.example.flutter_app
+package com.edukkit.app
 
 import android.os.Build
 import android.view.WindowManager

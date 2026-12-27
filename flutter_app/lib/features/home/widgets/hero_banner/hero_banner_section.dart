@@ -36,14 +36,14 @@ class _HeroBannerSectionState extends State<HeroBannerSection> {
   bool _isUserSwiping = false;
 
   List<HeroBannerModel> get _activeBanners {
-    final list = widget.banners ?? HeroBannerModel.defaultBanners;
+    final list = widget.banners ?? const <HeroBannerModel>[];
     final active = list.where((b) => b.isScheduledActive).toList();
     active.sort((a, b) {
       final int priorityComp = b.priority.compareTo(a.priority);
       if (priorityComp != 0) return priorityComp;
       return a.displayOrder.compareTo(b.displayOrder);
     });
-    return active.isEmpty ? HeroBannerModel.defaultBanners : active;
+    return active;
   }
 
   @override
@@ -106,6 +106,9 @@ class _HeroBannerSectionState extends State<HeroBannerSection> {
   @override
   Widget build(BuildContext context) {
     final banners = _activeBanners;
+    if (banners.isEmpty) {
+      return const SizedBox.shrink();
+    }
     final int realIndex = _currentPage % banners.length;
 
     return Column(

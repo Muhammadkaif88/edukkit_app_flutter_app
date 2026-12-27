@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../shared/widgets/edukkit_bottom_navigation_bar.dart';
+import '../main_navigation_screen.dart';
 import 'category_courses_screen.dart';
 import 'robotics_courses_screen.dart';
 import 'electronics_courses_screen.dart';
@@ -134,12 +135,13 @@ class _AllCategoriesScreenState extends State<AllCategoriesScreen> {
   ];
 
   void _onNavTap(int index) {
-    if (index == _currentNavIndex) return;
-    if (index == 0) {
-      Navigator.of(context).popUntil((route) => route.isFirst);
-    } else {
-      Navigator.of(context).pop();
-    }
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MainNavigationScreen(initialIndex: index),
+      ),
+      (route) => false,
+    );
   }
 
   void _openCategory(AllCategoryBannerItem category) {

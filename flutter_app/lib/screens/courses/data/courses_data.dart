@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../../models/course_model.dart';
+import '../../../models/course_video.dart';
 import '../../../models/featured_course_model.dart';
 import '../../../models/lesson_model.dart';
+
 
 class CourseCategoryItem {
   final String id;
@@ -73,7 +75,7 @@ class CoursesData {
     CourseCategoryItem(
       id: 'iot',
       title: 'IoT & Smart Technology',
-      courseCountText: '2 Courses',
+      courseCountText: '3 Courses',
       icon: Icons.sensors_rounded,
       iconAsset: 'assets/icons/category_iot.png',
       iconColor: Color(0xFF0D9488),
@@ -100,7 +102,7 @@ class CoursesData {
       imageAsset: 'assets/images/courses/electronics_fundamentals.png',
       level: 'Beginner',
       rating: 4.8,
-      lessonCount: 20,
+      lessonCount: 9,
       kitIncluded: true,
       isFree: false,
       price: 599.0,
@@ -117,10 +119,10 @@ class CoursesData {
       imageAsset: 'assets/images/home/course_robotics_student.png',
       level: 'Beginner',
       rating: 4.8,
-      lessonCount: 24,
+      lessonCount: 9,
       kitIncluded: true,
       isFree: false,
-      price: 0.0,
+      price: 1499.0,
       courseRoute: '/course-detail',
       isFeatured: true,
       order: 2,
@@ -134,7 +136,7 @@ class CoursesData {
       imageAsset: 'assets/images/courses/iot_home_automation.png',
       level: 'Beginner',
       rating: 4.7,
-      lessonCount: 22,
+      lessonCount: 9,
       kitIncluded: true,
       isFree: false,
       price: 899.0,
@@ -159,18 +161,18 @@ class CoursesData {
     shortDescription:
         'Start your robotics journey! Learn sensors, motors, controllers and build real-life robot projects.',
     instructor: 'Edukkit Robotics Lab',
-    price: 0,
-    priceText: 'Included',
+    price: 1499,
+    priceText: '₹1,499',
     thumbnailUrl: '',
     assetPath: 'assets/images/home/course_robotics_student.png',
     category: 'Robotics',
     level: 'BEGINNER',
     rating: 4.8,
-    lessonsCount: 24,
+    lessonsCount: 9,
     isKitIncluded: true,
     isPopular: true,
-    badgeText: 'POPULAR',
-    badgeColorHex: 0xFFEA580C,
+    badgeText: 'FREE PREVIEW',
+    badgeColorHex: 0xFF10B981,
   );
 
   static final List<CourseModel> popularCourses = [
@@ -189,7 +191,7 @@ class CoursesData {
       category: 'Electronics',
       level: 'BEGINNER',
       rating: 4.7,
-      lessonsCount: 18,
+      lessonsCount: 9,
       isKitIncluded: true,
       isPopular: true,
       badgeText: 'KIT INCLUDED',
@@ -210,7 +212,7 @@ class CoursesData {
       category: 'IoT & Smart Technology',
       level: 'BEGINNER',
       rating: 4.6,
-      lessonsCount: 20,
+      lessonsCount: 9,
       isPopular: true,
       badgeText: 'BEGINNER',
       badgeColorHex: 0xFF3B82F6,
@@ -229,7 +231,7 @@ class CoursesData {
       category: 'AI',
       level: 'ALL LEVELS',
       rating: 4.8,
-      lessonsCount: 15,
+      lessonsCount: 9,
       isFreePreview: true,
       isPopular: true,
       badgeText: 'FREE PREVIEW',
@@ -253,7 +255,7 @@ class CoursesData {
       category: 'Robotics',
       level: 'INTERMEDIATE',
       rating: 4.9,
-      lessonsCount: 30,
+      lessonsCount: 9,
       isKitIncluded: true,
       isNew: true,
       isRecommended: true,
@@ -275,7 +277,7 @@ class CoursesData {
       category: 'Electronics',
       level: 'INTERMEDIATE',
       rating: 4.8,
-      lessonsCount: 22,
+      lessonsCount: 9,
       isNew: true,
       isRecommended: false,
       badgeText: 'NEW',
@@ -296,7 +298,7 @@ class CoursesData {
       category: '3D Printing',
       level: 'BEGINNER',
       rating: 4.7,
-      lessonsCount: 16,
+      lessonsCount: 9,
       isNew: true,
       isRecommended: true,
       badgeText: 'NEW',
@@ -339,7 +341,7 @@ class CoursesData {
           category: 'Robotics',
           level: 'INTERMEDIATE',
           rating: 4.9,
-          lessonsCount: 30,
+          lessonsCount: 9,
           isKitIncluded: true,
         ),
         CourseModel(
@@ -357,7 +359,7 @@ class CoursesData {
           category: 'Robotics',
           level: 'ADVANCED',
           rating: 4.7,
-          lessonsCount: 28,
+          lessonsCount: 9,
           isKitIncluded: true,
         ),
       ];
@@ -378,7 +380,7 @@ class CoursesData {
           category: 'Electronics',
           level: 'BEGINNER',
           rating: 4.7,
-          lessonsCount: 18,
+          lessonsCount: 9,
           isKitIncluded: true,
         ),
         CourseModel(
@@ -396,7 +398,7 @@ class CoursesData {
           category: 'Electronics',
           level: 'BEGINNER',
           rating: 4.6,
-          lessonsCount: 16,
+          lessonsCount: 9,
           isKitIncluded: true,
         ),
         CourseModel(
@@ -414,7 +416,7 @@ class CoursesData {
           category: 'Electronics',
           level: 'INTERMEDIATE',
           rating: 4.8,
-          lessonsCount: 22,
+          lessonsCount: 9,
           isKitIncluded: false,
         ),
       ];
@@ -435,7 +437,7 @@ class CoursesData {
           category: 'AI',
           level: 'ALL LEVELS',
           rating: 4.8,
-          lessonsCount: 15,
+          lessonsCount: 9,
           isFreePreview: true,
         ),
         CourseModel(
@@ -453,7 +455,7 @@ class CoursesData {
           category: 'AI',
           level: 'INTERMEDIATE',
           rating: 4.9,
-          lessonsCount: 25,
+          lessonsCount: 9,
           isKitIncluded: true,
         ),
       ];
@@ -474,7 +476,7 @@ class CoursesData {
           category: '3D Printing',
           level: 'BEGINNER',
           rating: 4.7,
-          lessonsCount: 16,
+          lessonsCount: 9,
           isKitIncluded: false,
         ),
         CourseModel(
@@ -492,7 +494,7 @@ class CoursesData {
           category: '3D Printing',
           level: 'INTERMEDIATE',
           rating: 4.8,
-          lessonsCount: 20,
+          lessonsCount: 9,
           isKitIncluded: false,
         ),
       ];
@@ -514,7 +516,7 @@ class CoursesData {
           category: 'IoT & Smart Technology',
           level: 'BEGINNER',
           rating: 4.6,
-          lessonsCount: 20,
+          lessonsCount: 9,
           isKitIncluded: true,
         ),
         CourseModel(
@@ -532,7 +534,7 @@ class CoursesData {
           category: 'IoT & Smart Technology',
           level: 'INTERMEDIATE',
           rating: 4.8,
-          lessonsCount: 24,
+          lessonsCount: 9,
           isKitIncluded: true,
         ),
       ];
@@ -545,18 +547,44 @@ class CoursesData {
     final titleLower = course.title.toLowerCase();
 
     if (titleLower.contains('junior robotics') || titleLower.contains('robotics engineer')) {
-      return const [
-        LessonModel(
+      return [
+        const LessonModel(
           number: 1,
-          title: 'Welcome to Junior Robotics Engineer',
+          id: 'les_jr_01',
+          courseId: 'feat_robotics_01',
+          title: 'Introduction to Robotics',
           duration: '02:45',
           level: 'Beginner',
           type: 'Video Lesson',
           isFreePreview: true,
           isLocked: false,
           assetThumbnail: 'assets/images/courses/featured_course_banner_artwork.png',
+          video: CourseVideo(
+            id: 'vid_bunny_jr_01',
+            courseId: 'feat_robotics_01',
+            lessonId: 'les_jr_01',
+            title: 'Introduction to Robotics',
+            provider: VideoProviderType.bunny,
+            providerVideoId: 'bcdd59aa-1332-4a20-bb30-6dbdbaf0d386',
+            libraryId: '730163',
+            cdnHostname: 'vz-e1b9e0b3-5e2.b-cdn.net',
+            directUrl: null,
+            thumbnailUrl: 'https://vz-e1b9e0b3-5e2.b-cdn.net/bcdd59aa-1332-4a20-bb30-6dbdbaf0d386/thumbnail.jpg',
+            duration: null,
+            isPreview: true,
+          ),
+          notes: [
+            'Robotics combines Mechanical, Electronics, and Computer Science disciplines.',
+            'Key building blocks: Sensors (input), Controller (brain), and Actuators/Motors (output).',
+            'Safety protocol: Always power down circuits before making jumper wire connections.',
+          ],
+          resources: [
+            'Robotics Starter Circuit Diagram (PDF)',
+            'Beginner Component Pinout Cheat Sheet (PDF)',
+            'First Robot Assembly Guide (PDF)',
+          ],
         ),
-        LessonModel(
+        const LessonModel(
           number: 2,
           title: 'How this course works',
           duration: '04:12',

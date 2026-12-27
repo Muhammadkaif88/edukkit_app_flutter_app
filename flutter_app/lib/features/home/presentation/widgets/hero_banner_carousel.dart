@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../widgets/hero_banner/hero_banner_section.dart';
 import '../../models/hero_banner_model.dart';
-import 'admin_banner_simulator.dart';
+import '../../../../services/api_service.dart';
 
-/// HeroBannerCarousel Component Architecture Shell
-/// Features live Admin Simulator integration for testing dynamic payloads.
+/// HeroBannerCarousel loads active banners directly from Supabase.
 class HeroBannerCarousel extends StatefulWidget {
   final List<HeroBannerModel>? banners;
   final double height;
@@ -22,70 +21,59 @@ class HeroBannerCarousel extends StatefulWidget {
 }
 
 class _HeroBannerCarouselState extends State<HeroBannerCarousel> {
-  List<HeroBannerModel>? _liveBanners;
+  List<HeroBannerModel> _liveBanners = [];
+  bool _isLoading = true;
 
   @override
   void initState() {
     super.initState();
-    _liveBanners = widget.banners;
+    if (widget.banners != null && widget.banners!.isNotEmpty) {
+      _liveBanners = widget.banners!;
+      _isLoading = false;
+    } else {
+      _loadBannersFromApi();
+    }
   }
 
-  void _openAdminSimulator(BuildContext context) {
-    AdminBannerSimulatorSheet.show(
-      context,
-      currentBanners: _liveBanners ?? HeroBannerModel.defaultBanners,
-      onApplyBanners: (updatedBanners) {
+  Future<void> _loadBannersFromApi() async {
+    try {
+      final banners = await ApiService().getBanners();
+      if (mounted) {
         setState(() {
-          _liveBanners = updatedBanners;
+          _liveBanners = banners;
+          _isLoading = false;
         });
-      },
-    );
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        HeroBannerSection(
-          key: ValueKey(_liveBanners?.map((b) => b.id).join('_') ?? 'default'),
-          banners: _liveBanners,
+    if (_isLoading) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16.0),
+        child: Container(
           height: widget.height,
-        ),
-        if (widget.showAdminTestControl) ...[
-          const SizedBox(height: 6),
-          InkWell(
-            onTap: () => _openAdminSimulator(context),
+          decoration: BoxDecoration(
+            color: const Color(0xFFE2E8F0).withValues(alpha: 0.45),
             borderRadius: BorderRadius.circular(20),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: const Color(0xFF1976FF).withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: const Color(0xFF1976FF).withValues(alpha: 0.3),
-                  width: 1,
-                ),
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.admin_panel_settings_rounded, size: 14, color: Color(0xFF1976FF)),
-                  SizedBox(width: 4),
-                  Text(
-                    '⚙️ Admin Test Panel (1-Click Test Cases)',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF1976FF),
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ),
-        ],
-      ],
+        ),
+      );
+    }
+
+    if (_liveBanners.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return HeroBannerSection(
+      key: ValueKey(_liveBanners.map((b) => b.id).join('_')),
+      banners: _liveBanners,
+      height: widget.height,
     );
   }
 }

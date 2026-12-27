@@ -1,7 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
 
+import '../../core/core.dart';
 import '../../models/course_model.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/entitlement_provider.dart';
+import '../../services/api_service.dart';
+import '../auth/login_screen.dart';
+import '../store/store_checkout_screen.dart';
 import 'course_playlist_screen.dart';
 
 /// A reusable course page. Content is deliberately kept local and data driven
@@ -15,21 +22,21 @@ class CourseDetailScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final details = CourseDetailContent.forCourse(course);
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.scaffoldBg,
       appBar: AppBar(
-        backgroundColor: const Color(0xFFF8FAFC),
+        backgroundColor: context.scaffoldBg,
         elevation: 0,
         scrolledUnderElevation: 0,
         leading: IconButton(
           onPressed: () => Navigator.pop(context),
-          icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF0F172A)),
+          icon: Icon(Icons.arrow_back_rounded, color: context.textPrimary),
         ),
         title: Text(
           course.title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: GoogleFonts.plusJakartaSans(
-            color: const Color(0xFF0F172A), fontSize: 16, fontWeight: FontWeight.w800,
+            color: context.textPrimary, fontSize: 16, fontWeight: FontWeight.w800,
           ),
         ),
         actions: const [
@@ -85,7 +92,7 @@ class CourseDetailScreen extends StatelessWidget {
               _IncludedGrid(items: details.included),
               const _SectionTitle('About this course'),
               Text(details.overview, style: GoogleFonts.plusJakartaSans(
-                color: const Color(0xFF475569), fontSize: 13, height: 1.55, fontWeight: FontWeight.w500,
+                color: context.textSecondary, fontSize: 13, height: 1.55, fontWeight: FontWeight.w500,
               )),
             ],
           ),
@@ -243,12 +250,12 @@ class _ActionTile extends StatelessWidget {
   const _ActionTile({required this.icon, required this.color, required this.title, required this.subtitle, required this.onTap});
   @override
   Widget build(BuildContext context) => Material(
-    color: Colors.white, borderRadius: BorderRadius.circular(17),
+    color: context.cardBg, borderRadius: BorderRadius.circular(17),
     child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(17), child: Padding(
       padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Container(padding: const EdgeInsets.all(8), decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)), child: Icon(icon, size: 20, color: color)),
-        const SizedBox(height: 10), Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w800, color: const Color(0xFF0F172A))),
-        const SizedBox(height: 3), Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.plusJakartaSans(fontSize: 10, fontWeight: FontWeight.w500, color: const Color(0xFF64748B))),
+        const SizedBox(height: 10), Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w800, color: context.textPrimary)),
+        const SizedBox(height: 3), Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.plusJakartaSans(fontSize: 10, fontWeight: FontWeight.w500, color: context.textSecondary)),
       ]),
     )),
   );
@@ -260,7 +267,12 @@ class _StatsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
-    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), boxShadow: const [BoxShadow(color: Color(0x080F172A), blurRadius: 14, offset: Offset(0, 5))]),
+    decoration: BoxDecoration(
+      color: context.cardBg,
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: context.borderColor),
+      boxShadow: const [BoxShadow(color: Color(0x080F172A), blurRadius: 14, offset: Offset(0, 5))],
+    ),
     child: Row(children: [
       _Stat(icon: Icons.calendar_today_rounded, value: details.duration, label: 'Duration', color: const Color(0xFF4F46E5)),
       _Stat(icon: Icons.play_circle_outline_rounded, value: '${course.lessonsCount}', label: 'Lessons', color: const Color(0xFF0284C7)),
@@ -275,15 +287,15 @@ class _Stat extends StatelessWidget {
   const _Stat({required this.icon, required this.value, required this.label, required this.color});
   @override
   Widget build(BuildContext context) => Expanded(child: Column(children: [
-    Icon(icon, size: 20, color: color), const SizedBox(height: 7), Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.plusJakartaSans(fontSize: 11.5, fontWeight: FontWeight.w800, color: const Color(0xFF0F172A))),
-    const SizedBox(height: 2), Text(label, style: GoogleFonts.plusJakartaSans(fontSize: 9.5, fontWeight: FontWeight.w600, color: const Color(0xFF64748B))),
+    Icon(icon, size: 20, color: color), const SizedBox(height: 7), Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.plusJakartaSans(fontSize: 11.5, fontWeight: FontWeight.w800, color: context.textPrimary)),
+    const SizedBox(height: 2), Text(label, style: GoogleFonts.plusJakartaSans(fontSize: 9.5, fontWeight: FontWeight.w600, color: context.textSecondary)),
   ]));
 }
 
 class _SectionTitle extends StatelessWidget {
   final String text; const _SectionTitle(this.text);
   @override
-  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.only(top: 25, bottom: 12), child: Text(text, style: GoogleFonts.plusJakartaSans(fontSize: 18, fontWeight: FontWeight.w800, color: const Color(0xFF0F172A))));
+  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.only(top: 25, bottom: 12), child: Text(text, style: GoogleFonts.plusJakartaSans(fontSize: 18, fontWeight: FontWeight.w800, color: context.textPrimary)));
 }
 
 class _ProjectCard extends StatelessWidget {
@@ -295,9 +307,9 @@ class _ProjectCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     width: 142,
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: context.cardBg,
       borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: const Color(0xFFEFF2F6)),
+      border: Border.all(color: context.borderColor),
     ),
     clipBehavior: Clip.antiAlias,
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -321,7 +333,7 @@ class _ProjectCard extends StatelessWidget {
       ),
       Padding(
         padding: const EdgeInsets.all(11),
-        child: Text(project.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: GoogleFonts.plusJakartaSans(fontSize: 12, height: 1.2, fontWeight: FontWeight.w800, color: const Color(0xFF0F172A))),
+        child: Text(project.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: GoogleFonts.plusJakartaSans(fontSize: 12, height: 1.2, fontWeight: FontWeight.w800, color: context.textPrimary)),
       ),
     ]),
   );
@@ -338,30 +350,232 @@ class _IncludedGrid extends StatelessWidget {
   Widget build(BuildContext context) => GridView.builder(
     shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), itemCount: items.length,
     gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, childAspectRatio: 3.35, crossAxisSpacing: 10, mainAxisSpacing: 10),
-    itemBuilder: (_, i) => Container(padding: const EdgeInsets.symmetric(horizontal: 12), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)), child: Row(children: [
-      Icon(items[i].icon, color: const Color(0xFF4F46E5), size: 20), const SizedBox(width: 9), Expanded(child: Text(items[i].label, maxLines: 2, overflow: TextOverflow.ellipsis, style: GoogleFonts.plusJakartaSans(fontSize: 11, fontWeight: FontWeight.w700, color: const Color(0xFF334155)))),
-    ])),
+    itemBuilder: (_, i) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: context.cardBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: context.borderColor),
+      ),
+      child: Row(children: [
+        Icon(items[i].icon, color: const Color(0xFF4F46E5), size: 20), const SizedBox(width: 9), Expanded(child: Text(items[i].label, maxLines: 2, overflow: TextOverflow.ellipsis, style: GoogleFonts.plusJakartaSans(fontSize: 11, fontWeight: FontWeight.w700, color: context.textPrimary))),
+      ]),
+    ),
   );
 }
 
-class _BottomCta extends StatelessWidget {
-  final CourseModel course; final CourseDetailContent details;
+class _BottomCta extends StatefulWidget {
+  final CourseModel course;
+  final CourseDetailContent details;
   const _BottomCta({required this.course, required this.details});
   @override
+  State<_BottomCta> createState() => _BottomCtaState();
+}
+
+class _BottomCtaState extends State<_BottomCta> {
+  bool _isEnrolling = false;
+  bool _isCheckingAccess = true;
+  bool _isOwned = false;
+  final ApiService _api = ApiService();
+
+  bool get _isFreeCourse => widget.course.isFreePreview || widget.course.price <= 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkAccess();
+  }
+
+  Future<void> _checkAccess() async {
+    if (_isFreeCourse) {
+      if (mounted) {
+        setState(() {
+          _isOwned = true;
+          _isCheckingAccess = false;
+        });
+      }
+      return;
+    }
+
+    try {
+      final access = await _api.getCourseAccess(widget.course.id);
+      if (mounted) {
+        setState(() {
+          _isOwned = access['is_owned'] == true || access['is_free'] == true;
+          _isCheckingAccess = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isCheckingAccess = false);
+    }
+  }
+
+  Future<void> _onEnrolFree() async {
+    if (_isEnrolling) return;
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    if (!auth.isAuthenticated) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+      );
+      if (!mounted || !Provider.of<AuthProvider>(context, listen: false).isAuthenticated) {
+        return;
+      }
+    }
+
+    setState(() => _isEnrolling = true);
+    try {
+      final courseIdInt = int.tryParse(widget.course.id.toString()) ?? 0;
+      final activeAuth = Provider.of<AuthProvider>(context, listen: false);
+      final result = await _api.enrolFreeCourse(
+        courseIdInt,
+        customerName: activeAuth.userName,
+        customerEmail: activeAuth.userEmail,
+      );
+      if (!mounted) return;
+      if (result['success'] == true || result['already_enrolled'] == true) {
+        context.read<EntitlementProvider>().refreshAfterPurchase();
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => CoursePlaylistScreen(course: widget.course)),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(result['error']?.toString() ?? 'Could not enrol. Please try again.'),
+          backgroundColor: const Color(0xFFEF4444),
+          behavior: SnackBarBehavior.floating,
+        ));
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Enrolment failed: $e'),
+        backgroundColor: const Color(0xFFEF4444),
+        behavior: SnackBarBehavior.floating,
+      ));
+    } finally {
+      if (mounted) setState(() => _isEnrolling = false);
+    }
+  }
+
+  Future<void> _onBuyCourse() async {
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    if (!auth.isAuthenticated) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+      );
+      if (!mounted || !Provider.of<AuthProvider>(context, listen: false).isAuthenticated) {
+        return;
+      }
+    }
+
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StoreCheckoutScreen(courseToBuy: widget.course),
+      ),
+    );
+    if (mounted) {
+      _checkAccess();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    // Until Admin supplies pricing, zero-priced placeholder courses use a
-    // realistic introductory fee rather than displaying "Free course".
-    final fee = course.price > 0 ? course.price : 499.0;
+    return SafeArea(
+      top: false,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
+        decoration: BoxDecoration(
+          color: context.surfaceBg,
+          border: Border(top: BorderSide(color: context.borderColor)),
+          boxShadow: const [BoxShadow(color: Color(0x180F172A), blurRadius: 18, offset: Offset(0, -5))],
+        ),
+        child: _isOwned
+            ? _buildOwnedRow(context)
+            : (_isFreeCourse ? _buildFreeEnrolRow(context) : _buildPaidRow(context)),
+      ),
+    );
+  }
+
+  Widget _buildOwnedRow(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      height: 52,
+      child: ElevatedButton.icon(
+        onPressed: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => CoursePlaylistScreen(course: widget.course)),
+        ),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: const Color(0xFF16A34A),
+          foregroundColor: Colors.white,
+          elevation: 0,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+        ),
+        icon: const Icon(Icons.play_circle_filled_rounded, size: 22),
+        label: Text(
+          'Open Course Classes',
+          style: GoogleFonts.plusJakartaSans(fontSize: 15, fontWeight: FontWeight.w800),
+        ),
+      ),
+    );
+  }
+
+  // ── Free / MVP mode ───────────────────────────────────────────────────────
+  Widget _buildFreeEnrolRow(BuildContext context) {
+    return Row(children: [
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Text('Course access', style: GoogleFonts.plusJakartaSans(fontSize: 10.5, fontWeight: FontWeight.w600, color: context.textSecondary)),
+          Text('FREE', style: GoogleFonts.plusJakartaSans(fontSize: 22, fontWeight: FontWeight.w800, color: const Color(0xFF16A34A))),
+          const SizedBox(height: 3),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(color: const Color(0xFFDCFCE7), borderRadius: BorderRadius.circular(5)),
+            child: Text('No payment needed', style: GoogleFonts.plusJakartaSans(fontSize: 9, fontWeight: FontWeight.w800, color: const Color(0xFF15803D))),
+          ),
+        ]),
+      ),
+      const SizedBox(width: 12),
+      Expanded(
+        flex: 2,
+        child: SizedBox(
+          height: 52,
+          child: ElevatedButton.icon(
+            onPressed: _isEnrolling ? null : _onEnrolFree,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF16A34A),
+              foregroundColor: Colors.white,
+              disabledBackgroundColor: const Color(0xFF86EFAC),
+              elevation: 0,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+            ),
+            icon: _isEnrolling
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                : const Icon(Icons.school_rounded, size: 20),
+            label: Text(
+              _isEnrolling ? 'Enrolling…' : 'Enrol Free',
+              style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w800),
+            ),
+          ),
+        ),
+      ),
+    ]);
+  }
+
+  // ── Paid course checkout row ──────────────────────────────────────────────
+  Widget _buildPaidRow(BuildContext context) {
+    final fee = widget.course.price > 0 ? widget.course.price : 2000.0;
     final originalFee = (fee * 2).roundToDouble();
     final discount = (((originalFee - fee) / originalFee) * 100).round();
 
-    return SafeArea(top: false, child: Container(
-    padding: const EdgeInsets.fromLTRB(18, 12, 18, 14), decoration: const BoxDecoration(color: Colors.white, boxShadow: [BoxShadow(color: Color(0x180F172A), blurRadius: 18, offset: Offset(0, -5))]),
-    child: Row(children: [
+    return Row(children: [
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-        Text('Course fee', style: GoogleFonts.plusJakartaSans(fontSize: 10.5, fontWeight: FontWeight.w600, color: const Color(0xFF64748B))),
+        Text('Course fee', style: GoogleFonts.plusJakartaSans(fontSize: 10.5, fontWeight: FontWeight.w600, color: context.textSecondary)),
         Row(children: [
-          Text('₹${fee.toInt()}', style: GoogleFonts.plusJakartaSans(fontSize: 19, fontWeight: FontWeight.w800, color: const Color(0xFF4F46E5))),
+          Text('₹${fee.toInt()}', style: GoogleFonts.plusJakartaSans(fontSize: 20, fontWeight: FontWeight.w800, color: const Color(0xFF4F46E5))),
           const SizedBox(width: 6),
           Text('₹${originalFee.toInt()}', style: GoogleFonts.plusJakartaSans(fontSize: 11, fontWeight: FontWeight.w700, color: const Color(0xFF94A3B8), decoration: TextDecoration.lineThrough)),
         ]),
@@ -372,16 +586,28 @@ class _BottomCta extends StatelessWidget {
           child: Text('$discount% OFF', style: GoogleFonts.plusJakartaSans(fontSize: 9, fontWeight: FontWeight.w800, color: const Color(0xFF15803D))),
         ),
       ])),
-      const SizedBox(width: 12),
+      const SizedBox(width: 10),
+      OutlinedButton(
+        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CoursePlaylistScreen(course: widget.course))),
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(0, 52),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          side: const BorderSide(color: Color(0xFFCBD5E1)),
+        ),
+        child: Text('Preview', style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w700, color: context.textPrimary)),
+      ),
+      const SizedBox(width: 8),
       Expanded(flex: 2, child: SizedBox(height: 52, child: ElevatedButton.icon(
-        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CoursePlaylistScreen(course: course))),
+        onPressed: _isCheckingAccess ? null : _onBuyCourse,
         style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF4F46E5), foregroundColor: Colors.white, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15))),
-        icon: const Icon(Icons.play_arrow_rounded, size: 20), label: Text('Start Free Trial', style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w800)),
+        icon: const Icon(Icons.lock_open_rounded, size: 18),
+        label: Text('Buy ₹${fee.toInt()}', style: GoogleFonts.plusJakartaSans(fontSize: 13.5, fontWeight: FontWeight.w800)),
       ))),
-    ]),
-  ));
+    ]);
   }
 }
+
 
 class _SyllabusSheet extends StatelessWidget {
   final CourseDetailContent details;
@@ -411,13 +637,14 @@ class _SyllabusSheet extends StatelessWidget {
             style: GoogleFonts.plusJakartaSans(
               fontSize: 13,
               fontWeight: FontWeight.w700,
+              color: context.textPrimary,
             ),
           ),
           subtitle: Text(
             'Guided lessons and activities',
             style: GoogleFonts.plusJakartaSans(
               fontSize: 11,
-              color: const Color(0xFF64748B),
+              color: context.textSecondary,
             ),
           ),
         ),
@@ -426,9 +653,9 @@ class _SyllabusSheet extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      decoration: BoxDecoration(
+        color: context.surfaceBg,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -439,7 +666,7 @@ class _SyllabusSheet extends StatelessWidget {
               width: 38,
               height: 4,
               decoration: BoxDecoration(
-                color: const Color(0xFFCBD5E1),
+                color: context.isDarkMode ? const Color(0xFF475569) : const Color(0xFFCBD5E1),
                 borderRadius: BorderRadius.circular(8),
               ),
             ),
@@ -450,7 +677,7 @@ class _SyllabusSheet extends StatelessWidget {
             style: GoogleFonts.plusJakartaSans(
               fontSize: 19,
               fontWeight: FontWeight.w800,
-              color: const Color(0xFF0F172A),
+              color: context.textPrimary,
             ),
           ),
           const SizedBox(height: 12),

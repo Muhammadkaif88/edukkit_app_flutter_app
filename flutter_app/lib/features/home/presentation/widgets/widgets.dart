@@ -3,6 +3,7 @@ export 'hero_banner_carousel.dart';
 export 'category_section.dart';
 export 'progress_card.dart';
 export 'featured_courses.dart';
+export 'diy_kit_videos_section.dart';
 export 'weekly_challenge.dart';
 export 'offer_banner.dart';
 export 'join_community_banner.dart';

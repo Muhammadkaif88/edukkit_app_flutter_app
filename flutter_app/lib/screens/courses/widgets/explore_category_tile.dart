@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../widgets/edukkit_category_card.dart';
-import '../data/courses_data.dart';
+import '../data/course_categories_config.dart';
 
 class ExploreCategoryTile extends StatelessWidget {
   final CourseCategoryItem categoryItem;

@@ -1,220 +1,531 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../../core/core.dart';
+import 'controllers/store_controller.dart';
+import 'store_checkout_screen.dart';
 
+/// Store Cart Tab Screen with reactive item listing and checkout flow
 class StoreCartTab extends StatelessWidget {
-  final List<Map<String, dynamic>> cartItems;
-  final void Function(int id) onRemove;
-  final void Function(int id, int delta) onQtyChange;
-  final VoidCallback onCheckout;
+  final VoidCallback? onBackToHome;
+  final VoidCallback? onStartShopping;
 
   const StoreCartTab({
     super.key,
-    required this.cartItems,
-    required this.onRemove,
-    required this.onQtyChange,
-    required this.onCheckout,
+    this.onBackToHome,
+    this.onStartShopping,
   });
-
-  double get _subtotal =>
-      cartItems.fold(0, (s, i) => s + (i['price'] as double) * (i['qty'] as int));
-  double get _delivery => cartItems.isEmpty ? 0 : 49.0;
-  double get _total => _subtotal + _delivery;
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF1976FF),
-        elevation: 0,
-        automaticallyImplyLeading: false,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white),
-          onPressed: () => Navigator.of(context, rootNavigator: true).pop(),
-        ),
-        title: Text('Cart (${cartItems.length})',
-            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-        actions: [
-          if (cartItems.isNotEmpty)
-            TextButton(
-              onPressed: () {
-                for (final item in List.from(cartItems)) {
-                  onRemove(item['id'] as int);
-                }
-              },
-              child: const Text('Clear', style: TextStyle(color: Colors.white70)),
-            ),
-        ],
-      ),
-      body: cartItems.isEmpty
-          ? _empty()
-          : Column(
+    final isDark = context.isDarkMode;
+
+    return ListenableBuilder(
+      listenable: StoreController.instance,
+      builder: (context, _) {
+        final controller = StoreController.instance;
+        final cartItems = controller.cartItems;
+        final isEmpty = cartItems.isEmpty;
+
+        return Scaffold(
+          backgroundColor: context.scaffoldBg,
+          body: SafeArea(
+            bottom: false,
+            child: Column(
               children: [
-                Expanded(
-                  child: ListView.builder(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: cartItems.length,
-                    itemBuilder: (_, i) => _cartItem(cartItems[i]),
+                // ── Top Header ──
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                  child: Row(
+                    children: [
+                      Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          onTap: onBackToHome ?? () => Navigator.maybePop(context),
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: context.circularButtonBg,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: context.borderColor),
+                            ),
+                            child: Icon(
+                              Icons.arrow_back_ios_new_rounded,
+                              size: 18,
+                              color: context.buttonIconColor,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Text(
+                        'My Cart',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          color: context.textPrimary,
+                          letterSpacing: -0.4,
+                        ),
+                      ),
+                      const Spacer(),
+                      if (!isEmpty)
+                        TextButton(
+                          onPressed: () => controller.clearCart(),
+                          child: Text(
+                            'Clear All',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: const Color(0xFFE11D48),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-                _buildSummary(context),
+
+                // ── Body ──
+                Expanded(
+                  child: isEmpty
+                      ? _buildEmptyState(context)
+                      : SingleChildScrollView(
+                          physics: const BouncingScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 170),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              // ── Cart Items List ──
+                              ListView.separated(
+                                shrinkWrap: true,
+                                physics: const NeverScrollableScrollPhysics(),
+                                itemCount: cartItems.length,
+                                separatorBuilder: (context, index) =>
+                                    const SizedBox(height: 12),
+                                itemBuilder: (context, index) {
+                                  final item = cartItems[index];
+                                  return _buildCartItemCard(context, item);
+                                },
+                              ),
+
+                              const SizedBox(height: 20),
+
+                              // ── Order Summary Card ──
+                              _buildSummaryCard(context, controller),
+                            ],
+                          ),
+                        ),
+                ),
               ],
             ),
-    );
-  }
-
-  Widget _cartItem(Map<String, dynamic> item) {
-    final color = Color(item['color'] as int);
-    return Dismissible(
-      key: Key('cart-${item['id']}'),
-      direction: DismissDirection.endToStart,
-      onDismissed: (_) => onRemove(item['id'] as int),
-      background: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        margin: const EdgeInsets.only(bottom: 12),
-        decoration: BoxDecoration(
-          color: Colors.redAccent.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(24),
-        ),
-        child: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 28),
-      ),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(24),
-          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 10, offset: const Offset(0, 4))],
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(item['icon'] as IconData, color: color, size: 30),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(item['name'] as String,
-                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis),
-                    const SizedBox(height: 4),
-                    Text('₹${(item['price'] as double).toStringAsFixed(0)}',
-                        style: const TextStyle(color: Color(0xFF4A40DF), fontWeight: FontWeight.bold)),
-                  ],
-                ),
-              ),
-              _qtyControl(item),
-            ],
           ),
-        ),
-      ),
+
+          // ── Bottom Fixed Checkout Bar (Visible only when cart has items) ──
+          bottomSheet: !isEmpty
+              ? Container(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+                  decoration: BoxDecoration(
+                    color: context.surfaceBg,
+                    border: Border(top: BorderSide(color: context.borderColor)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: isDark ? const Color(0x33000000) : const Color(0x0C000000),
+                        blurRadius: 16,
+                        offset: const Offset(0, -4),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Total Price',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: context.textSecondary,
+                            ),
+                          ),
+                          Text(
+                            '₹${controller.cartTotal.toInt()}',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w900,
+                              color: context.textPrimary,
+                              letterSpacing: -0.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(width: 20),
+                      Expanded(
+                        child: SizedBox(
+                          height: 48,
+                          child: ElevatedButton(
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const StoreCheckoutScreen(),
+                                ),
+                              );
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF5B50EC),
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  'Proceed to Checkout',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                const Icon(Icons.arrow_forward_rounded, size: 16),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              : null,
+        );
+      },
     );
   }
 
-  Widget _qtyControl(Map<String, dynamic> item) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _qtyBtn(Icons.remove, () => onQtyChange(item['id'] as int, -1)),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: Text('${item['qty']}',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-        ),
-        _qtyBtn(Icons.add, () => onQtyChange(item['id'] as int, 1)),
-      ],
-    );
-  }
+  /// Empty Cart State
+  Widget _buildEmptyState(BuildContext context) {
+    final isDark = context.isDarkMode;
 
-  Widget _qtyBtn(IconData icon, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 28,
-        height: 28,
-        decoration: BoxDecoration(
-          color: const Color(0xFFEEEBFF),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Icon(icon, size: 16, color: const Color(0xFF4A40DF)),
-      ),
-    );
-  }
-
-  Widget _buildSummary(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 20, offset: const Offset(0, -4))],
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      child: Column(
-        children: [
-          _summaryRow('Subtotal', '₹${_subtotal.toStringAsFixed(0)}', false),
-          const SizedBox(height: 6),
-          _summaryRow('Delivery', '₹${_delivery.toStringAsFixed(0)}', false),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 10),
-            child: Divider(height: 1),
-          ),
-          _summaryRow('Total', '₹${_total.toStringAsFixed(0)}', true),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            height: 52,
-            child: ElevatedButton(
-              onPressed: onCheckout,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1976FF),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                elevation: 0,
-              ),
-              child: const Text('Proceed to Checkout',
-                  style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _summaryRow(String label, String value, bool bold) => Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(label,
-              style: TextStyle(
-                  fontWeight: bold ? FontWeight.bold : FontWeight.normal,
-                  fontSize: bold ? 16 : 14,
-                  color: bold ? const Color(0xFF2D2D2D) : Colors.grey.shade600)),
-          Text(value,
-              style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: bold ? 18 : 14,
-                  color: bold ? const Color(0xFF4A40DF) : const Color(0xFF2D2D2D))),
-        ],
-      );
-
-  Widget _empty() => Center(
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.shopping_cart_outlined, size: 72, color: Colors.grey.shade300),
-            const SizedBox(height: 16),
-            const Text('Your Cart is Empty', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.grey)),
-            const SizedBox(height: 8),
-            Text('Add products to your cart', style: TextStyle(color: Colors.grey.shade500)),
+            Container(
+              width: 90,
+              height: 90,
+              decoration: BoxDecoration(
+                color: isDark ? context.surfaceSubtleBg : const Color(0xFFEEF2FF),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.remove_shopping_cart_rounded,
+                size: 44,
+                color: Color(0xFF5B50EC),
+              ),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              'Your cart is empty',
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                color: context.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Explore products, boards & kits and start building something awesome.',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: context.textSecondary,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 22),
+            ElevatedButton(
+              onPressed: onStartShopping ?? onBackToHome,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF5B50EC),
+                foregroundColor: Colors.white,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              child: Text(
+                'Start Shopping →',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
           ],
         ),
-      );
+      ),
+    );
+  }
+
+  /// Reusable Cart Item Card
+  Widget _buildCartItemCard(BuildContext context, dynamic item) {
+    final isDark = context.isDarkMode;
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: context.cardBg,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: context.borderColor, width: 1.2),
+        boxShadow: [
+          BoxShadow(
+            color: isDark ? const Color(0x28000000) : const Color(0x04000000),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          // Product Thumbnail
+          Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(
+              color: isDark ? context.surfaceSubtleBg : const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Center(
+              child: item.product.images.isNotEmpty
+                  ? Image.asset(
+                      item.product.images.first,
+                      fit: BoxFit.contain,
+                      errorBuilder: (context, error, stackTrace) => const Icon(
+                        Icons.developer_board_rounded,
+                        color: Color(0xFF5B50EC),
+                        size: 32,
+                      ),
+                    )
+                  : const Icon(
+                      Icons.developer_board_rounded,
+                      color: Color(0xFF5B50EC),
+                      size: 32,
+                    ),
+            ),
+          ),
+
+          const SizedBox(width: 12),
+
+          // Details & Quantity Modifier
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        item.product.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: context.textPrimary,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      padding: EdgeInsets.zero,
+                      constraints:
+                          const BoxConstraints(minWidth: 28, minHeight: 28),
+                      icon: Icon(
+                        Icons.delete_outline_rounded,
+                        size: 18,
+                        color: context.textSecondary,
+                      ),
+                      onPressed: () => StoreController.instance
+                          .removeFromCart(item.product.id),
+                    ),
+                  ],
+                ),
+                Text(
+                  '₹${item.product.price.toInt()}',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
+                    color: const Color(0xFF5B50EC),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Container(
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: isDark ? context.surfaceSubtleBg : const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        children: [
+                          IconButton(
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                                minWidth: 28, minHeight: 28),
+                            icon: Icon(Icons.remove_rounded, size: 16, color: context.textPrimary),
+                            onPressed: () => StoreController.instance
+                                .updateQuantity(item.product.id, -1),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: Text(
+                              '${item.quantity}',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: context.textPrimary,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                                minWidth: 28, minHeight: 28),
+                            icon: Icon(Icons.add_rounded, size: 16, color: context.textPrimary),
+                            onPressed: () => StoreController.instance
+                                .updateQuantity(item.product.id, 1),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      'Total: ₹${item.totalPrice.toInt()}',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: context.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Order Summary Card
+  Widget _buildSummaryCard(BuildContext context, StoreController controller) {
+    final isDark = context.isDarkMode;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: context.cardBg,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: context.borderColor, width: 1.2),
+        boxShadow: [
+          BoxShadow(
+            color: isDark ? const Color(0x28000000) : const Color(0x04000000),
+            blurRadius: 12,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Order Summary',
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: context.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 12),
+          _buildSummaryRow(
+              context, 'Subtotal', '₹${controller.cartSubtotal.toInt()}'),
+          const SizedBox(height: 8),
+          _buildSummaryRow(
+            context,
+            'Delivery Fee (${controller.deliveryFeeResult.region})',
+            '₹${controller.deliveryFee.toInt()}',
+          ),
+          if (controller.discountAmount > 0) ...[
+            const SizedBox(height: 8),
+            _buildSummaryRow(
+              context,
+              'Maker Discount',
+              '-₹${controller.discountAmount.toInt()}',
+              isDiscount: true,
+            ),
+          ],
+          Divider(height: 24, color: context.borderColor),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Total Amount',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: context.textPrimary,
+                ),
+              ),
+              Text(
+                '₹${controller.cartTotal.toInt()}',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w900,
+                  color: const Color(0xFF5B50EC),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSummaryRow(BuildContext context, String label, String value,
+      {bool isFree = false, bool isDiscount = false}) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          label,
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+            color: context.textSecondary,
+          ),
+        ),
+        Text(
+          value,
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: isFree
+                ? const Color(0xFF059669)
+                : isDiscount
+                    ? const Color(0xFF059669)
+                    : context.textPrimary,
+          ),
+        ),
+      ],
+    );
+  }
 }
+

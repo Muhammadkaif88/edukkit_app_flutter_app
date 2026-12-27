@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import '../core/core.dart';
 
 class PremiumCourseGridCard extends StatelessWidget {
   const PremiumCourseGridCard({
@@ -25,15 +26,17 @@ class PremiumCourseGridCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = context.isDarkMode;
     final effectiveBadge = badgeLabel ?? category;
     final accent = _accentFor(effectiveBadge, category);
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardBg,
         borderRadius: BorderRadius.circular(20),
+        border: isDark ? Border.all(color: context.borderColor) : null,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
+            color: isDark ? const Color(0x28000000) : Colors.black.withValues(alpha: 0.05),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -74,11 +77,11 @@ class PremiumCourseGridCard extends StatelessWidget {
                     title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
                       height: 1.25,
                       fontWeight: FontWeight.w800,
-                      color: Color(0xFF1E293B),
+                      color: context.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -86,10 +89,10 @@ class PremiumCourseGridCard extends StatelessWidget {
                     children: [
                       Text(
                         lessonCount,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFF64748B),
+                          color: context.textSecondary,
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -182,3 +185,4 @@ class _CoursePlaceholder extends StatelessWidget {
     ],
   );
 }
+

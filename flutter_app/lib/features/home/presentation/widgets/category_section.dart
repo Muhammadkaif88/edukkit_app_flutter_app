@@ -185,7 +185,7 @@ class CategorySection extends StatelessWidget {
                         style: AppTypography.bodySmall.copyWith(
                           fontSize: 10.5,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary,
+                          color: context.textPrimary,
                         ),
                       ),
                     ],

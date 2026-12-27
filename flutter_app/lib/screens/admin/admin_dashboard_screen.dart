@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
+import '../../core/core.dart';
 import '../../services/cloudflare_service.dart';
 import 'manage_courses_screen.dart';
 import 'manage_kits_screen.dart';
 import 'manage_banners_screen.dart';
-
-// ignore_for_file: prefer_const_constructors
+import 'manage_store_categories_screen.dart';
+import 'manage_orders_screen.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({super.key});
@@ -35,6 +36,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
   Future<void> _changeUserRole(String id, String newRole) async {
     final success = await _api.updateUserRole(id, newRole);
+    if (!mounted) return;
     if (success) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text("Role updated successfully to $newRole")),
@@ -52,7 +54,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     return DefaultTabController(
       length: 2,
       child: Scaffold(
-        backgroundColor: const Color(0xFFF8F9FE),
+        backgroundColor: context.scaffoldBg,
         appBar: AppBar(
           elevation: 0,
           backgroundColor: const Color(0xFF5D3AC8),
@@ -90,13 +92,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.people_outline, size: 64, color: Colors.grey.shade300),
+            Icon(Icons.people_outline, size: 64, color: context.textSecondary),
             const SizedBox(height: 16),
-            Text("No users found.", style: TextStyle(color: Colors.grey.shade600, fontSize: 16)),
+            Text("No users found.", style: TextStyle(color: context.textSecondary, fontSize: 16)),
           ],
         ),
       );
     }
+
+    final isDark = context.isDarkMode;
 
     return ListView.builder(
       padding: const EdgeInsets.all(16),
@@ -107,9 +111,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         
         return Card(
           elevation: 0,
+          color: context.cardBg,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
-            side: BorderSide(color: Colors.grey.shade200),
+            side: BorderSide(color: context.borderColor),
           ),
           margin: const EdgeInsets.only(bottom: 12),
           child: ListTile(
@@ -124,14 +129,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             ),
             title: Text(
               user['name'] ?? 'Unknown User', 
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: context.textPrimary)
             ),
             subtitle: Padding(
               padding: const EdgeInsets.only(top: 4.0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(user['email'] ?? '', style: TextStyle(color: Colors.grey.shade600, fontSize: 13)),
+                  Text(user['email'] ?? '', style: TextStyle(color: context.textSecondary, fontSize: 13)),
                   const SizedBox(height: 4),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -153,6 +158,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               ),
             ),
             trailing: PopupMenuButton<String>(
+              color: context.surfaceBg,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               onSelected: (newRole) => _changeUserRole(user['id'], newRole),
               itemBuilder: (context) => [
@@ -163,10 +169,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               child: Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: Colors.grey.shade100,
+                  color: isDark ? context.surfaceSubtleBg : Colors.grey.shade100,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.more_vert, size: 20),
+                child: Icon(Icons.more_vert, size: 20, color: context.textSecondary),
               ),
             ),
           ),
@@ -182,7 +188,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         children: [
           Icon(icon, color: color, size: 20),
           const SizedBox(width: 12),
-          Text(label),
+          Text(label, style: TextStyle(color: context.textPrimary)),
         ],
       ),
     );
@@ -232,11 +238,29 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         ),
         _buildAdminTile(
           context,
+          title: "Categories",
+          subtitle: "Store hierarchy",
+          icon: Icons.category_outlined,
+          color: const Color(0xFF0D9488),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const ManageStoreCategoriesScreen(),
+            ),
+          ),
+        ),
+        _buildAdminTile(
+          context,
           title: "Orders",
           subtitle: "Sales & delivery",
           icon: Icons.local_shipping_outlined,
           color: const Color(0xFFF9D423),
-          onTap: () {},
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const ManageOrdersScreen(),
+            ),
+          ),
         ),
         _buildAdminTile(
           context,
@@ -266,21 +290,23 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     required Color color,
     required VoidCallback onTap,
   }) {
+    final isDark = context.isDarkMode;
+
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
       child: Container(
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.cardBg,
           borderRadius: BorderRadius.circular(20),
           boxShadow: [
             BoxShadow(
-              color: color.withOpacity(0.1),
+              color: isDark ? const Color(0x28000000) : color.withValues(alpha: 0.1),
               blurRadius: 10,
               offset: const Offset(0, 4),
             ),
           ],
-          border: Border.all(color: Colors.grey.shade100),
+          border: Border.all(color: context.borderColor),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -288,7 +314,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: color.withOpacity(0.1),
+                color: color.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
               child: Icon(icon, color: color, size: 28),
@@ -296,12 +322,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             const SizedBox(height: 12),
             Text(
               title,
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: context.textPrimary),
             ),
             const SizedBox(height: 4),
             Text(
               subtitle,
-              style: TextStyle(color: Colors.grey.shade500, fontSize: 11),
+              style: TextStyle(color: context.textSecondary, fontSize: 11),
               textAlign: TextAlign.center,
             ),
           ],
@@ -310,3 +336,4 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     );
   }
 }
+

@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
+import '../../providers/settings_provider.dart';
 
 /// Item Data Model for Edukkit Bottom Navigation Bar
 class EdukkitNavItem {
+  final String key;
   final String label;
   final IconData activeIcon;
   final IconData inactiveIcon;
 
   const EdukkitNavItem({
+    required this.key,
     required this.label,
     required this.activeIcon,
     required this.inactiveIcon,
@@ -33,26 +37,31 @@ class EdukkitBottomNavigationBar extends StatelessWidget {
 
   static const List<EdukkitNavItem> items = [
     EdukkitNavItem(
+      key: 'home',
       label: 'Home',
       activeIcon: Icons.home_rounded,
       inactiveIcon: Icons.home_outlined,
     ),
     EdukkitNavItem(
+      key: 'myLearning',
       label: 'My Learning',
       activeIcon: Icons.play_circle_fill_rounded,
       inactiveIcon: Icons.play_circle_outline_rounded,
     ),
     EdukkitNavItem(
+      key: 'courses',
       label: 'Courses',
       activeIcon: Icons.auto_stories_rounded,
       inactiveIcon: Icons.auto_stories_outlined,
     ),
     EdukkitNavItem(
+      key: 'school',
       label: 'School',
       activeIcon: Icons.school_rounded,
       inactiveIcon: Icons.school_outlined,
     ),
     EdukkitNavItem(
+      key: 'store',
       label: 'Store',
       activeIcon: Icons.shopping_bag_rounded,
       inactiveIcon: Icons.shopping_bag_outlined,
@@ -61,6 +70,13 @@ class EdukkitBottomNavigationBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    SettingsProvider? settingsProvider;
+    try {
+      settingsProvider = Provider.of<SettingsProvider>(context, listen: true);
+    } catch (_) {
+      settingsProvider = null;
+    }
+
     final bottomInset = MediaQuery.of(context).padding.bottom;
     final effectiveBottomInset = bottomInset > 0 ? bottomInset : 0.0;
 
@@ -96,6 +112,7 @@ class EdukkitBottomNavigationBar extends StatelessWidget {
             children: List.generate(items.length, (index) {
               final item = items[index];
               final isSelected = index == currentIndex;
+              final displayLabel = settingsProvider?.tr(item.key) ?? item.label;
 
               return Expanded(
                 child: Material(
@@ -134,7 +151,7 @@ class EdukkitBottomNavigationBar extends StatelessWidget {
 
                           // Text Label Underneath (Inside active pill when selected)
                           Text(
-                            item.label,
+                            displayLabel,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.plusJakartaSans(

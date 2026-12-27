@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/core.dart';
 import '../../models/notification_model.dart';
 
 class NotificationScreen extends StatelessWidget {
@@ -6,6 +7,7 @@ class NotificationScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+
     // Mock data based on the image
     final List<NotificationModel> notifications = [
       NotificationModel(
@@ -35,18 +37,18 @@ class NotificationScreen extends StatelessWidget {
     ];
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FA),
+      backgroundColor: context.scaffoldBg,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceBg,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.black),
+          icon: Icon(Icons.arrow_back, color: context.buttonIconColor),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
+        title: Text(
           "Notifications",
           style: TextStyle(
-            color: Colors.black,
+            color: context.textPrimary,
             fontWeight: FontWeight.bold,
             fontSize: 20,
           ),
@@ -56,31 +58,32 @@ class NotificationScreen extends StatelessWidget {
       body: ListView.separated(
         padding: const EdgeInsets.symmetric(vertical: 16),
         itemCount: notifications.length,
-        separatorBuilder: (context, index) => const Divider(
-          color: Color(0xFFEEEEEE),
+        separatorBuilder: (context, index) => Divider(
+          color: context.borderColor,
           thickness: 1,
           indent: 20,
           endIndent: 20,
         ),
         itemBuilder: (context, index) {
           final notification = notifications[index];
-          return _buildNotificationItem(notification);
+          return _buildNotificationItem(context, notification);
         },
       ),
     );
   }
 
-  Widget _buildNotificationItem(NotificationModel notification) {
+  Widget _buildNotificationItem(BuildContext context, NotificationModel notification) {
+    final isDark = context.isDarkMode;
     Color iconBgColor;
     Color iconColor;
     
     // Set colors based on read status or type (matching the image)
     if (!notification.isRead) {
-      iconBgColor = const Color(0xFFE8EAF6); // Light purple
-      iconColor = const Color(0xFF5D3AC8);   // Main purple
+      iconBgColor = isDark ? const Color(0x305D3AC8) : const Color(0xFFE8EAF6); // Light purple
+      iconColor = const Color(0xFF818CF8);   // Main purple
     } else {
-      iconBgColor = const Color(0xFFF1F1F1); // Light grey
-      iconColor = const Color(0xFF9E9E9E);   // Grey
+      iconBgColor = isDark ? context.surfaceSubtleBg : const Color(0xFFF1F1F1); // Light grey
+      iconColor = context.textSecondary;   // Grey
     }
 
     return Padding(
@@ -108,27 +111,27 @@ class NotificationScreen extends StatelessWidget {
               children: [
                 Text(
                   notification.title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF2D2D2D),
+                    color: context.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   notification.description,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14,
-                    color: Color(0xFF6E6E6E),
+                    color: context.textSecondary,
                     height: 1.4,
                   ),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   notification.timestamp,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: Color(0xFF9E9E9E),
+                    color: context.textSecondary,
                   ),
                 ),
               ],
@@ -139,3 +142,4 @@ class NotificationScreen extends StatelessWidget {
     );
   }
 }
+

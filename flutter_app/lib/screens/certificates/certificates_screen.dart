@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/core.dart';
 
 class CertificatesScreen extends StatelessWidget {
   const CertificatesScreen({super.key});
@@ -33,7 +34,7 @@ class CertificatesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF6F7FB),
+      backgroundColor: context.scaffoldBg,
       appBar: AppBar(
         backgroundColor: const Color(0xFF4A40DF),
         elevation: 0,
@@ -54,7 +55,7 @@ class CertificatesScreen extends StatelessWidget {
         ],
       ),
       body: _certs.isEmpty
-          ? _buildEmpty()
+          ? _buildEmpty(context)
           : ListView.builder(
               padding: const EdgeInsets.all(16),
               itemCount: _certs.length,
@@ -64,17 +65,19 @@ class CertificatesScreen extends StatelessWidget {
   }
 
   Widget _buildCertCard(BuildContext context, Map<String, String> cert) {
+    final isDark = context.isDarkMode;
     final grade = cert['grade'] ?? 'Pass';
     final gradeColor = _gradeColors[grade] ?? const Color(0xFF4A40DF);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardBg,
         borderRadius: BorderRadius.circular(20),
+        border: isDark ? Border.all(color: context.borderColor) : null,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
+            color: isDark ? const Color(0x28000000) : Colors.black.withValues(alpha: 0.06),
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
@@ -186,12 +189,12 @@ class CertificatesScreen extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.calendar_today_outlined,
-                        size: 16, color: Colors.grey),
+                    Icon(Icons.calendar_today_outlined,
+                        size: 16, color: context.textSecondary),
                     const SizedBox(width: 6),
                     Text('Completed on ${cert['date']}',
                         style: TextStyle(
-                            color: Colors.grey.shade600, fontSize: 13)),
+                            color: context.textSecondary, fontSize: 13)),
                   ],
                 ),
                 const SizedBox(height: 16),
@@ -267,6 +270,7 @@ class CertificatesScreen extends StatelessWidget {
     showDialog(
       context: context,
       builder: (ctx) => Dialog(
+        backgroundColor: context.surfaceBg,
         shape:
             RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         child: Padding(
@@ -277,19 +281,19 @@ class CertificatesScreen extends StatelessWidget {
               const Icon(Icons.workspace_premium,
                   color: Color(0xFF4A40DF), size: 48),
               const SizedBox(height: 12),
-              const Text('Certificate of Completion',
+              Text('Certificate of Completion',
                   style: TextStyle(
                       fontSize: 13,
-                      color: Colors.grey,
+                      color: context.textSecondary,
                       letterSpacing: 1)),
               const SizedBox(height: 8),
               Text(cert['course']!,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                      fontSize: 20, fontWeight: FontWeight.bold)),
+                  style: TextStyle(
+                      fontSize: 20, fontWeight: FontWeight.bold, color: context.textPrimary)),
               const SizedBox(height: 8),
               Text('Issued on ${cert['date']}',
-                  style: const TextStyle(color: Colors.grey)),
+                  style: TextStyle(color: context.textSecondary)),
               const SizedBox(height: 4),
               Text(cert['id']!,
                   style: const TextStyle(
@@ -317,21 +321,21 @@ class CertificatesScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildEmpty() => Center(
+  Widget _buildEmpty(BuildContext context) => Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(Icons.workspace_premium_outlined,
-                size: 72, color: Colors.grey.shade300),
+                size: 72, color: context.textSecondary),
             const SizedBox(height: 16),
-            const Text('No Certificates Yet',
+            Text('No Certificates Yet',
                 style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
-                    color: Colors.grey)),
+                    color: context.textPrimary)),
             const SizedBox(height: 8),
             Text('Complete a course to earn your first certificate',
-                style: TextStyle(color: Colors.grey.shade500),
+                style: TextStyle(color: context.textSecondary),
                 textAlign: TextAlign.center),
           ],
         ),
@@ -346,3 +350,4 @@ class CertificatesScreen extends StatelessWidget {
     ));
   }
 }
+

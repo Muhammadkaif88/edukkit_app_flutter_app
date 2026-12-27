@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../core/core.dart';
 
 class HelpSupportScreen extends StatefulWidget {
   const HelpSupportScreen({super.key});
@@ -51,8 +52,10 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = context.isDarkMode;
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF6F7FB),
+      backgroundColor: context.scaffoldBg,
       appBar: AppBar(
         backgroundColor: const Color(0xFF4A40DF),
         elevation: 0,
@@ -192,7 +195,7 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: const Color(0xFFEEEBFF),
+              color: isDark ? const Color(0x304A40DF) : const Color(0xFFEEEBFF),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
                   color: const Color(0xFF4A40DF).withValues(alpha: 0.2)),
@@ -206,16 +209,16 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Average Response Time',
+                      Text('Average Response Time',
                           style: TextStyle(
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF2D2D2D),
+                              color: context.textPrimary,
                               fontSize: 14)),
                       const SizedBox(height: 4),
                       Text(
                           'WhatsApp/Telegram: < 1 hour\nEmail: within 24 hours',
                           style: TextStyle(
-                              color: Colors.grey.shade600,
+                              color: context.textSecondary,
                               fontSize: 12,
                               height: 1.5)),
                     ],
@@ -235,6 +238,7 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
   void _showFaqSheet() {
     showModalBottomSheet(
       context: context,
+      backgroundColor: context.surfaceBg,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
@@ -249,14 +253,14 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: Colors.grey.shade300,
+                color: context.borderColor,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
             const SizedBox(height: 16),
-            const Text('Frequently Asked Questions',
+            Text('Frequently Asked Questions',
                 style:
-                    TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: context.textPrimary)),
             const SizedBox(height: 8),
             Expanded(
               child: ListView.separated(
@@ -267,8 +271,9 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
                 separatorBuilder: (context, index) => const SizedBox(height: 8),
                 itemBuilder: (_, i) => Container(
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF6F7FB),
+                    color: context.cardBg,
                     borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: context.borderColor),
                   ),
                   child: Theme(
                     data: Theme.of(context)
@@ -280,7 +285,7 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
                           16, 0, 16, 16),
                       leading: CircleAvatar(
                         radius: 16,
-                        backgroundColor: const Color(0xFFEEEBFF),
+                        backgroundColor: context.isDarkMode ? const Color(0x304A40DF) : const Color(0xFFEEEBFF),
                         child: Text('${i + 1}',
                             style: const TextStyle(
                                 color: Color(0xFF4A40DF),
@@ -288,14 +293,14 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
                                 fontSize: 12)),
                       ),
                       title: Text(_faqs[i]['q']!,
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontWeight: FontWeight.w600,
                               fontSize: 14,
-                              color: Color(0xFF2D2D2D))),
+                              color: context.textPrimary)),
                       children: [
                         Text(_faqs[i]['a']!,
                             style: TextStyle(
-                                color: Colors.grey.shade600,
+                                color: context.textSecondary,
                                 fontSize: 13,
                                 height: 1.6))
                       ],
@@ -312,6 +317,7 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
 
   // ── Bug Report Sheet ─────────────────────────────────────────────
   void _showBugReportSheet() {
+    final isDark = context.isDarkMode;
     final titleCtrl = TextEditingController();
     final descCtrl = TextEditingController();
     String selectedCategory = 'UI Issue';
@@ -319,6 +325,7 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
 
     showModalBottomSheet(
       context: context,
+      backgroundColor: context.surfaceBg,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
@@ -337,40 +344,51 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
                 child: Container(
                   width: 40, height: 4,
                   decoration: BoxDecoration(
-                      color: Colors.grey.shade300,
+                      color: context.borderColor,
                       borderRadius: BorderRadius.circular(2)),
                 ),
               ),
               const SizedBox(height: 20),
-              const Text('Report a Bug',
+              Text('Report a Bug',
                   style: TextStyle(
-                      fontSize: 18, fontWeight: FontWeight.bold)),
+                      fontSize: 18, fontWeight: FontWeight.bold, color: context.textPrimary)),
               const SizedBox(height: 16),
               DropdownButtonFormField<String>(
                 initialValue: selectedCategory,
+                dropdownColor: context.surfaceBg,
+                style: TextStyle(color: context.textPrimary),
                 decoration: InputDecoration(
                   labelText: 'Category',
+                  labelStyle: TextStyle(color: context.textSecondary),
                   filled: true,
-                  fillColor: const Color(0xFFF6F7FB),
+                  fillColor: isDark ? context.cardBg : const Color(0xFFF6F7FB),
                   border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide.none),
+                      borderSide: BorderSide(color: context.borderColor)),
+                  enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: context.borderColor)),
                 ),
                 items: categories
-                    .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                    .map((c) => DropdownMenuItem(value: c, child: Text(c, style: TextStyle(color: context.textPrimary))))
                     .toList(),
                 onChanged: (v) => setSS(() => selectedCategory = v!),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: titleCtrl,
+                style: TextStyle(color: context.textPrimary),
                 decoration: InputDecoration(
                   labelText: 'Bug Title',
+                  labelStyle: TextStyle(color: context.textSecondary),
                   filled: true,
-                  fillColor: const Color(0xFFF6F7FB),
+                  fillColor: isDark ? context.cardBg : const Color(0xFFF6F7FB),
                   border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide.none),
+                      borderSide: BorderSide(color: context.borderColor)),
+                  enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: context.borderColor)),
                   focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
                       borderSide: const BorderSide(
@@ -381,13 +399,18 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
               TextField(
                 controller: descCtrl,
                 maxLines: 3,
+                style: TextStyle(color: context.textPrimary),
                 decoration: InputDecoration(
                   labelText: 'Describe the issue',
+                  labelStyle: TextStyle(color: context.textSecondary),
                   filled: true,
-                  fillColor: const Color(0xFFF6F7FB),
+                  fillColor: isDark ? context.cardBg : const Color(0xFFF6F7FB),
                   border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide.none),
+                      borderSide: BorderSide(color: context.borderColor)),
+                  enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: context.borderColor)),
                   focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
                       borderSide: const BorderSide(
@@ -445,19 +468,24 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
         ],
       );
 
-  Widget _buildCard({required List<Widget> children}) => Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-                color: Colors.black.withValues(alpha: 0.05),
-                blurRadius: 12,
-                offset: const Offset(0, 4))
-          ],
-        ),
-        child: Column(children: children),
-      );
+  Widget _buildCard({required List<Widget> children}) {
+    final isDark = context.isDarkMode;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: context.cardBg,
+        borderRadius: BorderRadius.circular(16),
+        border: isDark ? Border.all(color: context.borderColor) : null,
+        boxShadow: [
+          BoxShadow(
+              color: isDark ? const Color(0x28000000) : Colors.black.withValues(alpha: 0.05),
+              blurRadius: 12,
+              offset: const Offset(0, 4))
+        ],
+      ),
+      child: Column(children: children),
+    );
+  }
 
   Widget _tile({
     required IconData icon,
@@ -490,10 +518,10 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
                     Row(
                       children: [
                         Text(title,
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w600,
-                                color: Color(0xFF2D2D2D))),
+                                color: context.textPrimary)),
                         if (badge != null) ...[
                           const SizedBox(width: 8),
                           Container(
@@ -518,17 +546,18 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
                     Text(subtitle,
                         style: TextStyle(
                             fontSize: 12,
-                            color: Colors.grey.shade500)),
+                            color: context.textSecondary)),
                   ],
                 ),
               ),
               Icon(Icons.chevron_right,
-                  color: Colors.grey.shade400, size: 22),
+                  color: context.textSecondary, size: 22),
             ],
           ),
         ),
       );
 
   Widget _divider() =>
-      const Divider(height: 1, indent: 72, endIndent: 16);
+      Divider(height: 1, indent: 72, endIndent: 16, color: context.borderColor);
 }
+

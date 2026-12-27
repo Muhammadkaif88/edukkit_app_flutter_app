@@ -88,6 +88,7 @@ flutter:
     - assets/images/logo/
     - assets/images/home/
     - assets/images/courses/
+    - assets/images/products/
     - assets/images/courses/featured_course_banner_artwork.png
     - assets/images/courses/senior_robotics_banner.png
     - assets/images/courses/robotics_masterclass_banner.png

@@ -1,8 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../core/core.dart';
+import '../../models/course_model.dart';
+import '../../services/api_service.dart';
+import '../../services/learning_progress_service.dart';
+import '../courses/course_playlist_screen.dart';
+import '../courses/lesson_player_screen.dart';
 
 /// Redesigned My Learning Screen for Edukkit
-/// Matches the Edukkit light design language (Plus Jakarta Sans, Indigo accents, white rounded cards)
+/// Matches the Edukkit design language (Plus Jakarta Sans, Indigo accents, theme-aware rounded cards)
 class MyLearningScreen extends StatefulWidget {
   const MyLearningScreen({super.key});
 
@@ -11,103 +17,109 @@ class MyLearningScreen extends StatefulWidget {
 }
 
 class _MyLearningScreenState extends State<MyLearningScreen> {
+  final ApiService _apiService = ApiService();
+  bool _isLoading = true;
+  List<CourseModel> _enrolledCourses = [];
   int _selectedTabIndex = 0; // 0: Enrolled, 1: Saved Videos, 2: Notes, 3: Completed
-  final Set<String> _bookmarkedLessons = {'ESP32 Wi-Fi Setup', 'MQTT Protocol Basics'};
+  final Set<String> _bookmarkedLessons = {};
 
-  final List<Map<String, dynamic>> _enrolledCourses = [
-    {
-      'id': 'robotics_iot',
-      'title': 'Robotics & IoT Integration',
-      'teacher': 'Rahul Sir',
-      'progress': 0.45,
-      'progressText': '45% Completed',
-      'lessonsText': '13 / 30 Lessons',
-      'accentColor': const Color(0xFF10B981),
-      'bgColor': const Color(0xFFECFDF5),
-      'imageAsset': 'assets/images/courses/advanced_robotics.png',
-      'icon': Icons.smart_toy_rounded,
-    },
-    {
-      'id': 'electronics_design',
-      'title': 'Electronics Circuit Design',
-      'teacher': 'Arjun Sir',
-      'progress': 0.30,
-      'progressText': '30% Completed',
-      'lessonsText': '9 / 30 Lessons',
-      'accentColor': const Color(0xFFF59E0B),
-      'bgColor': const Color(0xFFFFFBEB),
-      'imageAsset': 'assets/images/courses/electronics_fundamentals.png',
-      'icon': Icons.developer_board_rounded,
-    },
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _loadEnrolledCourses();
+  }
 
-  final List<Map<String, dynamic>> _recentlyWatched = [
-    {
-      'title': 'ESP32 Wi-Fi Setup',
-      'course': 'IoT Development with ESP32',
-      'duration': '18:45',
-      'color': const Color(0xFF6366F1),
-    },
-    {
-      'title': 'MQTT Protocol Basics',
-      'course': 'IoT Development with ESP32',
-      'duration': '22:08',
-      'color': const Color(0xFF10B981),
-    },
-  ];
+  Future<void> _loadEnrolledCourses() async {
+    try {
+      // Fetch only courses this user is actually enrolled in.
+      final raw = await _apiService.getMyLearning();
+      if (mounted) {
+        setState(() {
+          _enrolledCourses = raw
+              .map((json) {
+                try {
+                  return CourseModel.fromJson(json);
+                } catch (_) {
+                  return null;
+                }
+              })
+              .whereType<CourseModel>()
+              .toList();
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  final List<Map<String, dynamic>> _recentlyWatched = [];
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC), // Edukkit standard background
-      extendBody: true,
-      body: SafeArea(
-        bottom: false,
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // 1. TOP HEADER
-              _buildTopHeader(),
-              const SizedBox(height: 20),
+    return ListenableBuilder(
+      listenable: LearningProgressService.instance,
+      builder: (context, _) {
+        final inProgress = LearningProgressService.instance.latestInProgress;
 
-              // 2. LEARNING SUMMARY CARDS (Side-by-Side)
-              _buildLearningSummaryRow(),
-              const SizedBox(height: 20),
+        return Scaffold(
+          backgroundColor: context.scaffoldBg,
+          extendBody: true,
+          body: SafeArea(
+            bottom: false,
+            child: SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // 1. TOP HEADER
+                  _buildTopHeader(),
+                  const SizedBox(height: 20),
 
-              // 3. MY LEARNING TABS
-              _buildTabs(),
-              const SizedBox(height: 24),
+                  // 2. LEARNING SUMMARY CARDS (Side-by-Side)
+                  _buildLearningSummaryRow(),
+                  const SizedBox(height: 20),
 
-              // 4. TAB CONTENTS
-              if (_selectedTabIndex == 0) ...[
-                // Enrolled Tab Content
-                _buildContinueLearningSection(),
-                const SizedBox(height: 24),
-                _buildYourCoursesSection(),
-                const SizedBox(height: 20),
-                _buildMotivationCard(),
-                const SizedBox(height: 24),
-                _buildRecentlyWatchedSection(),
-              ] else if (_selectedTabIndex == 1) ...[
-                // Saved Videos Tab
-                _buildSavedVideosTab(),
-              ] else if (_selectedTabIndex == 2) ...[
-                // Notes Tab
-                _buildNotesTab(),
-              ] else ...[
-                // Completed Tab
-                _buildCompletedTab(),
-              ],
+                  // 3. MY LEARNING TABS
+                  _buildTabs(),
+                  const SizedBox(height: 24),
 
-              // Safe bottom spacing so bottom navigation bar never covers content
-              const SizedBox(height: 140),
-            ],
+                  // 4. TAB CONTENTS
+                  if (_selectedTabIndex == 0) ...[
+                    // Continue Learning — ONLY shown when user has an unfinished watched video
+                    if (inProgress != null) ...[
+                      _buildContinueLearningSection(inProgress),
+                      const SizedBox(height: 24),
+                    ],
+                    _buildYourCoursesSection(),
+                    const SizedBox(height: 20),
+                    _buildMotivationCard(),
+                    const SizedBox(height: 24),
+                    _buildRecentlyWatchedSection(),
+                  ] else if (_selectedTabIndex == 1) ...[
+                    // Saved Videos Tab
+                    _buildSavedVideosTab(),
+                  ] else if (_selectedTabIndex == 2) ...[
+                    // Notes Tab
+                    _buildNotesTab(),
+                  ] else ...[
+                    // Completed Tab
+                    _buildCompletedTab(),
+                  ],
+
+                  // Safe bottom spacing so bottom navigation bar never covers content
+                  const SizedBox(height: 140),
+                ],
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -125,7 +137,7 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 24,
                 fontWeight: FontWeight.w800,
-                color: const Color(0xFF0F172A),
+                color: context.textPrimary,
                 letterSpacing: -0.5,
               ),
             ),
@@ -135,7 +147,7 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
-                color: const Color(0xFF64748B),
+                color: context.textSecondary,
               ),
             ),
           ],
@@ -159,9 +171,9 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.circularButtonBg,
                   shape: BoxShape.circle,
-                  border: Border.all(color: const Color(0xFFF1F5F9), width: 1.5),
+                  border: Border.all(color: context.borderColor, width: 1.5),
                   boxShadow: const [
                     BoxShadow(
                       color: Color(0x0C000000),
@@ -170,9 +182,9 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
                     ),
                   ],
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.notifications_outlined,
-                  color: Color(0xFF334155),
+                  color: context.buttonIconColor,
                   size: 22,
                 ),
               ),
@@ -205,16 +217,20 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
 
   // ── 2. LEARNING SUMMARY CARDS ──────────────────────────────────────────────
   Widget _buildLearningSummaryRow() {
+    final isDark = context.isDarkMode;
+    final activeCount = LearningProgressService.instance.activeInProgressCourseCount;
+    final totalCount = _enrolledCourses.length;
+
     return Row(
       children: [
-        // Card 1: Active Courses
+        // Card 1: In-Progress Courses
         Expanded(
           child: Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: const Color(0xFFF5F3FF), // Pastel indigo tint
+              color: isDark ? context.cardBg : const Color(0xFFF5F3FF),
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFFEDE9FE), width: 1),
+              border: Border.all(color: isDark ? context.borderColor : const Color(0xFFEDE9FE), width: 1),
               boxShadow: const [
                 BoxShadow(
                   color: Color(0x06000000),
@@ -228,8 +244,8 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
                 Container(
                   width: 42,
                   height: 42,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFEDE9FE),
+                  decoration: BoxDecoration(
+                    color: isDark ? context.surfaceSubtleBg : const Color(0xFFEDE9FE),
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
@@ -244,19 +260,19 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '3',
+                        '$activeCount',
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 22,
                           fontWeight: FontWeight.w800,
-                          color: const Color(0xFF4F46E5),
+                          color: context.textPrimary,
                         ),
                       ),
                       Text(
-                        'Active Courses',
+                        'In Progress',
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color: const Color(0xFF64748B),
+                          color: context.textSecondary,
                         ),
                       ),
                     ],
@@ -268,14 +284,14 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
         ),
         const SizedBox(width: 12),
 
-        // Card 2: Total Courses
+        // Card 2: Total Enrolled Courses
         Expanded(
           child: Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: const Color(0xFFECFDF5), // Pastel mint tint
+              color: isDark ? context.cardBg : const Color(0xFFECFDF5),
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFFD1FAE5), width: 1),
+              border: Border.all(color: isDark ? context.borderColor : const Color(0xFFD1FAE5), width: 1),
               boxShadow: const [
                 BoxShadow(
                   color: Color(0x06000000),
@@ -289,8 +305,8 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
                 Container(
                   width: 42,
                   height: 42,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFD1FAE5),
+                  decoration: BoxDecoration(
+                    color: isDark ? context.surfaceSubtleBg : const Color(0xFFD1FAE5),
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
@@ -305,11 +321,11 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '4',
+                        '$totalCount',
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 22,
                           fontWeight: FontWeight.w800,
-                          color: const Color(0xFF059669),
+                          color: context.textPrimary,
                         ),
                       ),
                       Text(
@@ -317,7 +333,7 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color: const Color(0xFF64748B),
+                          color: context.textSecondary,
                         ),
                       ),
                     ],
@@ -334,12 +350,14 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
   // ── 3. MY LEARNING TABS ──────────────────────────────────────────────────
   Widget _buildTabs() {
     final tabs = ['Enrolled', 'Saved Videos', 'Notes', 'Completed'];
+    final isDark = context.isDarkMode;
 
     return Container(
       height: 44,
       decoration: BoxDecoration(
-        color: const Color(0xFFF1F5F9),
+        color: isDark ? context.cardBg : const Color(0xFFF1F5F9),
         borderRadius: BorderRadius.circular(22),
+        border: isDark ? Border.all(color: context.borderColor) : null,
       ),
       padding: const EdgeInsets.all(3),
       child: Row(
@@ -357,14 +375,16 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
                 duration: const Duration(milliseconds: 180),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: isSelected ? Colors.white : Colors.transparent,
+                  color: isSelected
+                      ? (isDark ? context.surfaceSubtleBg : Colors.white)
+                      : Colors.transparent,
                   borderRadius: BorderRadius.circular(19),
                   boxShadow: isSelected
-                      ? const [
+                      ? [
                           BoxShadow(
-                            color: Color(0x10000000),
+                            color: isDark ? const Color(0x28000000) : const Color(0x10000000),
                             blurRadius: 6,
-                            offset: Offset(0, 2),
+                            offset: const Offset(0, 2),
                           ),
                         ]
                       : null,
@@ -378,8 +398,8 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
                     fontSize: 11.5,
                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
                     color: isSelected
-                        ? const Color(0xFF4F46E5)
-                        : const Color(0xFF64748B),
+                        ? (isDark ? const Color(0xFF818CF8) : const Color(0xFF4F46E5))
+                        : context.textSecondary,
                   ),
                 ),
               ),
@@ -390,8 +410,41 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
     );
   }
 
-  // ── 4. CONTINUE LEARNING (Featured Hero Course) ───────────────────────────
-  Widget _buildContinueLearningSection() {
+  Future<void> _resumeWatchedLesson(WatchedLessonProgress item) async {
+    final detailed = await _apiService.getCourseDetail(item.courseId);
+    if (!mounted) return;
+    if (detailed != null && detailed.lessons != null && detailed.lessons!.isNotEmpty) {
+      final unlockedLessons =
+          detailed.lessons!.map((l) => l.copyWith(isLocked: false)).toList();
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => LessonPlayerScreen(
+            courseTitle: detailed.title,
+            initialLessonTitle: item.lessonTitle,
+            lessons: unlockedLessons,
+            course: detailed,
+          ),
+        ),
+      );
+      return;
+    }
+
+    // Fallback: open matching enrolled course playlist
+    final matched = _enrolledCourses.where((c) => c.id == item.courseId).toList();
+    if (matched.isNotEmpty) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => CoursePlaylistScreen(course: matched.first)),
+      );
+    }
+  }
+
+  // ── 4. CONTINUE LEARNING (Real Unfinished Watched Video) ──────────────────
+  Widget _buildContinueLearningSection(WatchedLessonProgress item) {
+    final hasNetThumb = item.courseThumbnail.startsWith('http://') ||
+        item.courseThumbnail.startsWith('https://');
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -400,134 +453,80 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
           style: GoogleFonts.plusJakartaSans(
             fontSize: 16,
             fontWeight: FontWeight.w800,
-            color: const Color(0xFF0F172A),
+            color: context.textPrimary,
           ),
         ),
         const SizedBox(height: 12),
         Container(
           padding: const EdgeInsets.all(15),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: context.cardBg,
             borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: const Color(0xFFF1F5F9), width: 1),
-            boxShadow: const [
+            border: Border.all(color: context.borderColor, width: 1),
+            boxShadow: [
               BoxShadow(
-                color: Color(0x0C000000),
+                color: context.isDarkMode ? const Color(0x28000000) : const Color(0x0C000000),
                 blurRadius: 16,
-                offset: Offset(0, 6),
+                offset: const Offset(0, 6),
               ),
             ],
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              // Left Artwork / Thumbnail
-              Container(
-                width: 96,
-                height: 96,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(18),
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF4F46E5), Color(0xFF3B82F6)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                ),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Positioned(
-                      right: -10,
-                      top: -10,
-                      child: Icon(
-                        Icons.wifi_rounded,
-                        color: Colors.white.withValues(alpha: 0.18),
-                        size: 64,
-                      ),
-                    ),
-                    Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          'IOT',
-                          style: GoogleFonts.plusJakartaSans(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w900,
-                            fontSize: 19,
-                            letterSpacing: 1.0,
-                          ),
-                        ),
-                        Text(
-                          'with ESP32',
-                          style: GoogleFonts.plusJakartaSans(
-                            color: Colors.white.withValues(alpha: 0.85),
-                            fontWeight: FontWeight.w600,
-                            fontSize: 9.5,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        const Icon(
-                          Icons.developer_board_rounded,
-                          color: Colors.white,
-                          size: 24,
-                        ),
-                      ],
-                    ),
-                  ],
+              // Left Thumbnail
+              ClipRRect(
+                borderRadius: BorderRadius.circular(18),
+                child: SizedBox(
+                  width: 96,
+                  height: 96,
+                  child: hasNetThumb
+                      ? Image.network(
+                          item.courseThumbnail,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => _buildContinuePlaceholder(),
+                        )
+                      : _buildContinuePlaceholder(),
                 ),
               ),
               const SizedBox(width: 12),
 
-              // Right Course Metadata & Action
+              // Right Course / Lesson Metadata & Resume Action
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'IoT Development with ESP32',
+                      item.courseTitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w800,
-                        color: const Color(0xFF0F172A),
+                        color: context.textPrimary,
                         height: 1.2,
                       ),
                     ),
                     const SizedBox(height: 3),
 
-                    // Teacher
-                    Row(
-                      children: [
-                        Container(
-                          width: 16,
-                          height: 16,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFFEEF2FF),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.person_rounded,
-                            size: 11,
-                            color: Color(0xFF4F46E5),
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          'Kaif Sir',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: const Color(0xFF64748B),
-                          ),
-                        ),
-                      ],
+                    // Lesson title
+                    Text(
+                      item.lessonTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: context.textSecondary,
+                      ),
                     ),
                     const SizedBox(height: 6),
 
                     // Progress text
                     Text(
-                      '75% Completed',
+                      '${item.progressPercent}% Completed • ${item.remainingTimeLabel}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
@@ -536,38 +535,38 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
                     ),
                     const SizedBox(height: 4),
 
-                    // 75% Progress Bar
+                    // Real Progress Bar
                     ClipRRect(
                       borderRadius: BorderRadius.circular(6),
-                      child: const LinearProgressIndicator(
-                        value: 0.75,
+                      child: LinearProgressIndicator(
+                        value: item.progressFraction,
                         minHeight: 6,
-                        backgroundColor: Color(0xFFEEF2FF),
-                        valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF4F46E5)),
+                        backgroundColor: context.surfaceSubtleBg,
+                        valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF4F46E5)),
                       ),
                     ),
                     const SizedBox(height: 10),
 
-                    // Lessons count & CTA Button
+                    // Lesson index & Resume CTA Button
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         Flexible(
                           child: Text(
-                            '18 / 24 Lessons',
+                            'Lesson ${item.lessonNumber} / ${item.totalLessons}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
-                              color: const Color(0xFF94A3B8),
+                              color: context.textSecondary,
                             ),
                           ),
                         ),
                         const SizedBox(width: 6),
                         InkWell(
-                          onTap: () {},
+                          onTap: () => _resumeWatchedLesson(item),
                           borderRadius: BorderRadius.circular(16),
                           child: Container(
                             height: 32,
@@ -618,6 +617,25 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
     );
   }
 
+  Widget _buildContinuePlaceholder() {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Color(0xFF4F46E5), Color(0xFF3B82F6)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: const Center(
+        child: Icon(
+          Icons.play_circle_fill_rounded,
+          color: Colors.white,
+          size: 38,
+        ),
+      ),
+    );
+  }
+
   // ── 5. YOUR COURSES SECTION ────────────────────────────────────────────────
   Widget _buildYourCoursesSection() {
     return Column(
@@ -631,7 +649,7 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 16,
                 fontWeight: FontWeight.w800,
-                color: const Color(0xFF0F172A),
+                color: context.textPrimary,
               ),
             ),
             GestureDetector(
@@ -659,33 +677,44 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
         ),
         const SizedBox(height: 12),
 
-        ..._enrolledCourses.map((course) => _buildCourseCard(course)),
+        if (_isLoading)
+          const Center(child: CircularProgressIndicator())
+        else if (_enrolledCourses.isEmpty)
+          const Center(child: Text('No courses enrolled yet.'))
+        else
+          ..._enrolledCourses.map((course) => _buildCourseCard(course)),
       ],
     );
   }
 
-  Widget _buildCourseCard(Map<String, dynamic> course) {
-    final String title = course['title'];
-    final String teacher = course['teacher'];
-    final double progress = course['progress'];
-    final String progressText = course['progressText'];
-    final String lessonsText = course['lessonsText'];
-    final Color accentColor = course['accentColor'];
-    final Color bgColor = course['bgColor'];
-    final IconData iconData = course['icon'];
+  Widget _buildCourseCard(CourseModel course) {
+    final String title = course.title;
+    final String teacher = course.instructor;
+    final int completedCount =
+        LearningProgressService.instance.completedLessonCountForCourse(course.id);
+    final int totalLessons = course.lessonsCount > 0 ? course.lessonsCount : 1;
+    final double progress = (completedCount / totalLessons).clamp(0.0, 1.0);
+    final String progressText =
+        completedCount > 0 ? '${(progress * 100).round()}% Completed' : 'Start Learning';
+    final String lessonsText = '$completedCount / ${course.lessonsCount} Lessons';
+    final Color accentColor = const Color(0xFF10B981);
+    final Color bgColor = context.isDarkMode ? context.surfaceSubtleBg : const Color(0xFFECFDF5);
+    final IconData iconData = Icons.school_rounded;
+    final bool hasNetThumb = course.thumbnailUrl.startsWith('http://') ||
+        course.thumbnailUrl.startsWith('https://');
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardBg,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFF1F5F9), width: 1),
-        boxShadow: const [
+        border: Border.all(color: context.borderColor, width: 1),
+        boxShadow: [
           BoxShadow(
-            color: Color(0x08000000),
+            color: context.isDarkMode ? const Color(0x28000000) : const Color(0x08000000),
             blurRadius: 10,
-            offset: Offset(0, 3),
+            offset: const Offset(0, 3),
           ),
         ],
       ),
@@ -693,17 +722,27 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           // Left Thumbnail
-          Container(
-            width: 76,
-            height: 76,
-            decoration: BoxDecoration(
+          ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: Container(
+              width: 76,
+              height: 76,
               color: bgColor,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Icon(
-              iconData,
-              color: accentColor,
-              size: 38,
+              child: hasNetThumb
+                  ? Image.network(
+                      course.thumbnailUrl,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => Icon(
+                        iconData,
+                        color: accentColor,
+                        size: 38,
+                      ),
+                    )
+                  : Icon(
+                      iconData,
+                      color: accentColor,
+                      size: 38,
+                    ),
             ),
           ),
           const SizedBox(width: 14),
@@ -724,19 +763,19 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
-                          color: const Color(0xFF0F172A),
+                          color: context.textPrimary,
                         ),
                       ),
                     ),
                     InkWell(
                       onTap: () => _showCourseOptionsMenu(context, course),
                       borderRadius: BorderRadius.circular(12),
-                      child: const Padding(
-                        padding: EdgeInsets.all(4.0),
+                      child: Padding(
+                        padding: const EdgeInsets.all(4.0),
                         child: Icon(
                           Icons.more_vert_rounded,
                           size: 18,
-                          color: Color(0xFF94A3B8),
+                          color: context.textSecondary,
                         ),
                       ),
                     ),
@@ -751,13 +790,13 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
                       width: 16,
                       height: 16,
                       decoration: BoxDecoration(
-                        color: Colors.grey.shade200,
+                        color: context.surfaceSubtleBg,
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.person_rounded,
                         size: 11,
-                        color: Color(0xFF64748B),
+                        color: context.textSecondary,
                       ),
                     ),
                     const SizedBox(width: 4),
@@ -766,7 +805,7 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w500,
-                        color: const Color(0xFF64748B),
+                        color: context.textSecondary,
                       ),
                     ),
                   ],
@@ -805,11 +844,18 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w600,
-                        color: const Color(0xFF94A3B8),
+                        color: context.textSecondary,
                       ),
                     ),
                     InkWell(
-                      onTap: () {},
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => CoursePlaylistScreen(course: course),
+                          ),
+                        );
+                      },
                       borderRadius: BorderRadius.circular(16),
                       child: Container(
                         height: 32,
@@ -854,12 +900,13 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
 
   // ── 6. MOTIVATION CARD ────────────────────────────────────────────────────
   Widget _buildMotivationCard() {
+    final isDark = context.isDarkMode;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFFF5F3FF), // Soft lavender
+        color: isDark ? context.cardBg : const Color(0xFFF5F3FF),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFEDE9FE), width: 1),
+        border: Border.all(color: isDark ? context.borderColor : const Color(0xFFEDE9FE), width: 1),
       ),
       child: Row(
         children: [
@@ -868,7 +915,7 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: Colors.amber.shade100,
+              color: isDark ? const Color(0xFF3B2D00) : Colors.amber.shade100,
               shape: BoxShape.circle,
             ),
             child: const Center(
@@ -890,7 +937,7 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    color: const Color(0xFF0F172A),
+                    color: context.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -899,7 +946,7 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 11,
                     fontWeight: FontWeight.w500,
-                    color: const Color(0xFF64748B),
+                    color: context.textSecondary,
                     height: 1.25,
                   ),
                 ),
@@ -921,7 +968,7 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
                   child: CircularProgressIndicator(
                     value: 0.75,
                     strokeWidth: 5,
-                    backgroundColor: const Color(0xFFDDD6FE),
+                    backgroundColor: isDark ? context.surfaceSubtleBg : const Color(0xFFDDD6FE),
                     valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF6366F1)),
                   ),
                 ),
@@ -943,6 +990,9 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
 
   // ── 7. RECENTLY WATCHED SECTION ───────────────────────────────────────────
   Widget _buildRecentlyWatchedSection() {
+    if (_recentlyWatched.isEmpty) {
+      return const SizedBox.shrink();
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -954,7 +1004,7 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 16,
                 fontWeight: FontWeight.w800,
-                color: const Color(0xFF0F172A),
+                color: context.textPrimary,
               ),
             ),
             GestureDetector(
@@ -998,14 +1048,14 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardBg,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFF1F5F9), width: 1),
-        boxShadow: const [
+        border: Border.all(color: context.borderColor, width: 1),
+        boxShadow: [
           BoxShadow(
-            color: Color(0x06000000),
+            color: context.isDarkMode ? const Color(0x28000000) : const Color(0x06000000),
             blurRadius: 8,
-            offset: Offset(0, 2),
+            offset: const Offset(0, 2),
           ),
         ],
       ),
@@ -1063,7 +1113,7 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
-                    color: const Color(0xFF0F172A),
+                    color: context.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -1074,7 +1124,7 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 11,
                     fontWeight: FontWeight.w500,
-                    color: const Color(0xFF64748B),
+                    color: context.textSecondary,
                   ),
                 ),
               ],
@@ -1085,7 +1135,7 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
           IconButton(
             icon: Icon(
               isBookmarked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
-              color: isBookmarked ? const Color(0xFF4F46E5) : const Color(0xFF94A3B8),
+              color: isBookmarked ? const Color(0xFF4F46E5) : context.textSecondary,
               size: 20,
             ),
             onPressed: () {
@@ -1101,12 +1151,12 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
           InkWell(
             onTap: () => _showRecentlyWatchedOptionsMenu(context, item),
             borderRadius: BorderRadius.circular(12),
-            child: const Padding(
-              padding: EdgeInsets.all(4.0),
+            child: Padding(
+              padding: const EdgeInsets.all(4.0),
               child: Icon(
                 Icons.more_vert_rounded,
                 size: 18,
-                color: Color(0xFF94A3B8),
+                color: context.textSecondary,
               ),
             ),
           ),
@@ -1159,8 +1209,8 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
             Container(
               width: 72,
               height: 72,
-              decoration: const BoxDecoration(
-                color: Color(0xFFEEF2FF),
+              decoration: BoxDecoration(
+                color: context.surfaceSubtleBg,
                 shape: BoxShape.circle,
               ),
               child: Icon(
@@ -1175,7 +1225,7 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 16,
                 fontWeight: FontWeight.w800,
-                color: const Color(0xFF0F172A),
+                color: context.textPrimary,
               ),
             ),
             const SizedBox(height: 6),
@@ -1185,7 +1235,7 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w500,
-                color: const Color(0xFF64748B),
+                color: context.textSecondary,
                 height: 1.35,
               ),
             ),
@@ -1220,17 +1270,17 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
   }
 
   // ── 9. OVERFLOW POPUP MENUS ───────────────────────────────────────────────
-  void _showCourseOptionsMenu(BuildContext context, Map<String, dynamic> course) {
-    final String title = course['title'] ?? 'Course';
+  void _showCourseOptionsMenu(BuildContext context, CourseModel course) {
+    final String title = course.title;
 
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (context) {
         return Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          decoration: BoxDecoration(
+            color: context.surfaceBg,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           child: Column(
@@ -1243,7 +1293,7 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
                   width: 36,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFE2E8F0),
+                    color: context.borderColor,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -1258,7 +1308,7 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 15,
                   fontWeight: FontWeight.w800,
-                  color: const Color(0xFF0F172A),
+                  color: context.textPrimary,
                 ),
               ),
               const SizedBox(height: 3),
@@ -1267,7 +1317,7 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
-                  color: const Color(0xFF94A3B8),
+                  color: context.textSecondary,
                 ),
               ),
               const SizedBox(height: 14),
@@ -1276,7 +1326,7 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
               _buildMenuItem(
                 icon: Icons.info_outline_rounded,
                 label: 'Course Details',
-                color: const Color(0xFF334155),
+                color: context.textPrimary,
                 onTap: () {
                   Navigator.pop(context);
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -1292,7 +1342,7 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
               _buildMenuItem(
                 icon: Icons.bookmark_outline_rounded,
                 label: 'Save for Later',
-                color: const Color(0xFF334155),
+                color: context.textPrimary,
                 onTap: () {
                   Navigator.pop(context);
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -1304,9 +1354,9 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
                 },
               ),
 
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 4),
-                child: Divider(color: Color(0xFFF1F5F9), height: 1),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Divider(color: context.borderColor, height: 1),
               ),
 
               // Option 3: Remove from My Learning (Destructive)
@@ -1340,9 +1390,9 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
       backgroundColor: Colors.transparent,
       builder: (context) {
         return Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          decoration: BoxDecoration(
+            color: context.surfaceBg,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           child: Column(
@@ -1355,7 +1405,7 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
                   width: 36,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFE2E8F0),
+                    color: context.borderColor,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -1370,7 +1420,7 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 15,
                   fontWeight: FontWeight.w800,
-                  color: const Color(0xFF0F172A),
+                  color: context.textPrimary,
                 ),
               ),
               const SizedBox(height: 3),
@@ -1379,7 +1429,7 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
-                  color: const Color(0xFF94A3B8),
+                  color: context.textSecondary,
                 ),
               ),
               const SizedBox(height: 14),
@@ -1388,7 +1438,7 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
               _buildMenuItem(
                 icon: Icons.play_circle_outline_rounded,
                 label: 'Continue Watching',
-                color: const Color(0xFF334155),
+                color: context.textPrimary,
                 onTap: () {
                   Navigator.pop(context);
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -1404,7 +1454,7 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
               _buildMenuItem(
                 icon: Icons.bookmark_outline_rounded,
                 label: 'Save Video',
-                color: const Color(0xFF334155),
+                color: context.textPrimary,
                 onTap: () {
                   Navigator.pop(context);
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -1416,9 +1466,9 @@ class _MyLearningScreenState extends State<MyLearningScreen> {
                 },
               ),
 
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 4),
-                child: Divider(color: Color(0xFFF1F5F9), height: 1),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Divider(color: context.borderColor, height: 1),
               ),
 
               // Option 3: Remove from History (Destructive)

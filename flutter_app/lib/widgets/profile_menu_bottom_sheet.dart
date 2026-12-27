@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+import '../core/core.dart';
 import '../providers/auth_provider.dart';
 import '../screens/profile/profile_screen.dart';
 import '../screens/learning/my_learning_screen.dart';
@@ -31,6 +32,7 @@ class ProfileMenuBottomSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = context.isDarkMode;
     AuthProvider? authProvider;
     try {
       authProvider = Provider.of<AuthProvider>(context);
@@ -52,9 +54,9 @@ class ProfileMenuBottomSheet extends StatelessWidget {
       constraints: BoxConstraints(
         maxHeight: MediaQuery.of(context).size.height * 0.88,
       ),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      decoration: BoxDecoration(
+        color: context.surfaceBg,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       ),
       child: SafeArea(
         top: false,
@@ -68,7 +70,7 @@ class ProfileMenuBottomSheet extends StatelessWidget {
                 width: 38,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFCBD5E1),
+                  color: context.borderColor,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -95,10 +97,10 @@ class ProfileMenuBottomSheet extends StatelessWidget {
                       Container(
                         width: 54,
                         height: 54,
-                        decoration: const BoxDecoration(
+                        decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: Color(0xFFF1F5F9),
-                          boxShadow: [
+                          color: isDark ? context.surfaceSubtleBg : const Color(0xFFF1F5F9),
+                          boxShadow: const [
                             BoxShadow(
                               color: Color(0x0E000000),
                               blurRadius: 10,
@@ -111,16 +113,16 @@ class ProfileMenuBottomSheet extends StatelessWidget {
                               ? Image.network(
                                   userPhoto,
                                   fit: BoxFit.cover,
-                                  errorBuilder: (ctx, err, stack) => const Icon(
+                                  errorBuilder: (ctx, err, stack) => Icon(
                                     Icons.person_rounded,
                                     size: 30,
-                                    color: Color(0xFF475569),
+                                    color: context.textSecondary,
                                   ),
                                 )
-                              : const Icon(
+                              : Icon(
                                   Icons.person_rounded,
                                   size: 30,
-                                  color: Color(0xFF475569),
+                                  color: context.textSecondary,
                                 ),
                         ),
                       ),
@@ -137,7 +139,7 @@ class ProfileMenuBottomSheet extends StatelessWidget {
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 17,
                                 fontWeight: FontWeight.w800,
-                                color: const Color(0xFF0F172A),
+                                color: context.textPrimary,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -148,7 +150,7 @@ class ProfileMenuBottomSheet extends StatelessWidget {
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w500,
-                                color: const Color(0xFF64748B),
+                                color: context.textSecondary,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -157,7 +159,7 @@ class ProfileMenuBottomSheet extends StatelessWidget {
                         ),
                       ),
 
-                      const Icon(Icons.arrow_forward_ios_rounded, size: 16, color: Color(0xFF94A3B8)),
+                      Icon(Icons.arrow_forward_ios_rounded, size: 16, color: context.textSecondary),
                     ],
                   ),
                 ),
@@ -165,7 +167,7 @@ class ProfileMenuBottomSheet extends StatelessWidget {
             ),
 
             const SizedBox(height: 12),
-            const Divider(height: 1, color: Color(0xFFF1F5F9)),
+            Divider(height: 1, color: context.borderColor),
 
             // 3. Scrollable Menu Items List
             Flexible(
@@ -370,7 +372,7 @@ class ProfileMenuBottomSheet extends StatelessWidget {
               ),
             ),
 
-            const Divider(height: 1, color: Color(0xFFF1F5F9)),
+            Divider(height: 1, color: context.borderColor),
 
             // 12. 🚪 LOGOUT (Placed separately at the bottom, destructive red color)
             Padding(
@@ -449,7 +451,7 @@ class ProfileMenuBottomSheet extends StatelessWidget {
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
-                        color: textColor ?? const Color(0xFF0F172A),
+                        color: textColor ?? context.textPrimary,
                       ),
                     ),
                     if (subtitle != null) ...[
@@ -459,7 +461,7 @@ class ProfileMenuBottomSheet extends StatelessWidget {
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 12,
                           fontWeight: FontWeight.w400,
-                          color: const Color(0xFF64748B),
+                          color: context.textSecondary,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -468,10 +470,10 @@ class ProfileMenuBottomSheet extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(
+              Icon(
                 Icons.chevron_right_rounded,
                 size: 18,
-                color: Color(0xFFCBD5E1),
+                color: context.textSecondary,
               ),
             ],
           ),
@@ -480,3 +482,4 @@ class ProfileMenuBottomSheet extends StatelessWidget {
     );
   }
 }
+

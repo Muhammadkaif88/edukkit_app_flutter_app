@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
 
+import '../../core/core.dart';
 import '../../models/course_model.dart';
 import '../../models/lesson_model.dart';
-import 'data/courses_data.dart';
+import '../../providers/auth_provider.dart';
+import '../../services/api_service.dart';
+import '../auth/login_screen.dart';
+import '../store/store_checkout_screen.dart';
 import 'lesson_player_screen.dart';
 
 /// Redesigned Course Lesson / Playlist Screen.
@@ -26,12 +31,52 @@ class CoursePlaylistScreen extends StatefulWidget {
 
 class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
   int _selectedTabIndex = 0; // 0: Lessons, 1: Resources
-  late List<LessonModel> _lessonsList;
+  List<LessonModel> _lessonsList = [];
+  bool _isLoadingLessons = false;
+  bool _isOwned = false;
 
   @override
   void initState() {
     super.initState();
-    _lessonsList = widget.lessons ?? CoursesData.getLessonsForCourse(widget.course);
+    final initial = widget.lessons ?? widget.course.lessons;
+    if (initial != null && initial.isNotEmpty) {
+      _lessonsList = initial;
+    }
+    _fetchCourseLessons();
+  }
+
+  Future<void> _fetchCourseLessons() async {
+    if (_lessonsList.isEmpty) {
+      setState(() => _isLoadingLessons = true);
+    }
+    try {
+      final results = await Future.wait([
+        ApiService().getCourseDetail(widget.course.id),
+        ApiService().getCourseAccess(widget.course.id),
+      ]);
+      final detailed = results[0] as CourseModel?;
+      final access = results[1] as Map<String, dynamic>;
+      final owned = access['is_owned'] == true ||
+          access['is_free'] == true ||
+          widget.course.isFreePreview ||
+          widget.course.price <= 0;
+
+      if (mounted) {
+        final rawLessons = detailed?.lessons ?? _lessonsList;
+        setState(() {
+          _isOwned = owned;
+          _lessonsList = rawLessons
+              .map((l) => owned ? l.copyWith(isLocked: false) : l)
+              .toList();
+          _isLoadingLessons = false;
+        });
+      }
+    } catch (e) {
+      debugPrint('[CoursePlaylistScreen] Failed to fetch lessons: $e');
+      if (mounted) {
+        setState(() => _isLoadingLessons = false);
+      }
+    }
   }
 
   void _onShareCourse() {
@@ -62,7 +107,8 @@ class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
   }
 
   void _onLessonTap(LessonModel lesson) {
-    if (lesson.isLocked) {
+    final isLocked = !_isOwned && !AppConfig.freeOnlyMode && lesson.isLocked && !lesson.isFreePreview;
+    if (isLocked) {
       _showLockedDialog(lesson);
     } else {
       _playLesson(lesson);
@@ -89,9 +135,9 @@ class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(
         padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        decoration: BoxDecoration(
+          color: context.surfaceBg,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -100,7 +146,7 @@ class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: const Color(0xFFCBD5E1),
+                color: context.isDarkMode ? const Color(0xFF475569) : const Color(0xFFCBD5E1),
                 borderRadius: BorderRadius.circular(4),
               ),
             ),
@@ -108,8 +154,8 @@ class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
             Container(
               width: 60,
               height: 60,
-              decoration: const BoxDecoration(
-                color: Color(0xFFF1F5F9),
+              decoration: BoxDecoration(
+                color: context.surfaceSubtleBg,
                 shape: BoxShape.circle,
               ),
               child: const Icon(
@@ -124,7 +170,7 @@ class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
-                color: const Color(0xFF0F172A),
+                color: context.textPrimary,
               ),
             ),
             const SizedBox(height: 8),
@@ -134,7 +180,7 @@ class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 13,
                 height: 1.45,
-                color: const Color(0xFF64748B),
+                color: context.textSecondary,
               ),
             ),
             const SizedBox(height: 24),
@@ -144,7 +190,7 @@ class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
               child: ElevatedButton(
                 onPressed: () {
                   Navigator.pop(ctx);
-                  _showEnrollDialog(context);
+                  _showEnrollDialog();
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF4F46E5),
@@ -155,7 +201,9 @@ class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
                   ),
                 ),
                 child: Text(
-                  'Enroll Now to Unlock',
+                  widget.course.price > 0
+                      ? 'Buy Course (₹${widget.course.price.toInt()}) to Unlock'
+                      : 'Enroll Now to Unlock',
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
@@ -169,20 +217,31 @@ class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
     );
   }
 
-  void _showEnrollDialog(BuildContext context) {
-    final fee = widget.course.price > 0 ? widget.course.price.toInt() : 499;
-    ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Enrolling in ${widget.course.title} for ₹$fee...',
-          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700),
-        ),
-        backgroundColor: const Color(0xFF4F46E5),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+  Future<void> _showEnrollDialog() async {
+    if (AppConfig.freeOnlyMode || widget.course.price <= 0) {
+      return;
+    }
+
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    if (!auth.isAuthenticated) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+      );
+      if (!mounted || !Provider.of<AuthProvider>(context, listen: false).isAuthenticated) {
+        return;
+      }
+    }
+
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StoreCheckoutScreen(courseToBuy: widget.course),
       ),
     );
+    if (mounted) {
+      _fetchCourseLessons();
+    }
   }
 
   void _showLessonMenu(BuildContext context, LessonModel lesson) {
@@ -191,9 +250,9 @@ class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        decoration: BoxDecoration(
+          color: context.surfaceBg,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -204,7 +263,7 @@ class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
                 width: 36,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFCBD5E1),
+                  color: context.isDarkMode ? const Color(0xFF475569) : const Color(0xFFCBD5E1),
                   borderRadius: BorderRadius.circular(4),
                 ),
               ),
@@ -217,65 +276,57 @@ class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 15,
                 fontWeight: FontWeight.w800,
-                color: const Color(0xFF0F172A),
+                color: context.textPrimary,
               ),
             ),
-            const SizedBox(height: 12),
-            _buildMenuItem(
-              icon: Icons.bookmark_border_rounded,
-              title: 'Save Lesson',
+            const SizedBox(height: 4),
+            Text(
+              '${lesson.type} • ${lesson.duration}',
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 12,
+                color: context.textSecondary,
+              ),
+            ),
+            const Divider(height: 24),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.play_circle_outline_rounded, color: Color(0xFF4F46E5)),
+              title: Text(
+                'Play Lesson',
+                style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w600, color: context.textPrimary),
+              ),
               onTap: () {
                 Navigator.pop(ctx);
-                _showToast('Lesson saved to your bookmarks');
+                _onLessonTap(lesson);
               },
             ),
-            _buildMenuItem(
-              icon: Icons.check_circle_outline_rounded,
-              title: 'Mark as Completed',
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.download_for_offline_outlined, color: Color(0xFF4F46E5)),
+              title: Text(
+                'Download for Offline',
+                style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w600, color: context.textPrimary),
+              ),
               onTap: () {
                 Navigator.pop(ctx);
-                _showToast('Marked lesson as completed!');
+                _showToast('Downloading "${lesson.title}" for offline playback...');
               },
             ),
-            _buildMenuItem(
-              icon: Icons.download_outlined,
-              title: 'Download Video Lesson',
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.bookmark_border_rounded, color: Color(0xFF4F46E5)),
+              title: Text(
+                'Bookmark Lesson',
+                style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w600, color: context.textPrimary),
+              ),
               onTap: () {
                 Navigator.pop(ctx);
-                _showToast('Offline download feature coming soon!');
-              },
-            ),
-            _buildMenuItem(
-              icon: Icons.edit_note_rounded,
-              title: 'Add Study Notes',
-              onTap: () {
-                Navigator.pop(ctx);
-                _showToast('Study notes workspace opened');
+                _showToast('Saved "${lesson.title}" to your saved lessons!');
               },
             ),
           ],
         ),
       ),
-    );
-  }
-
-  Widget _buildMenuItem({
-    required IconData icon,
-    required String title,
-    required VoidCallback onTap,
-  }) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(icon, color: const Color(0xFF4F46E5), size: 22),
-      title: Text(
-        title,
-        style: GoogleFonts.plusJakartaSans(
-          fontSize: 13.5,
-          fontWeight: FontWeight.w600,
-          color: const Color(0xFF1E293B),
-        ),
-      ),
-      onTap: onTap,
     );
   }
 
@@ -289,27 +340,26 @@ class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
         ),
         backgroundColor: const Color(0xFF1E293B),
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         duration: const Duration(seconds: 2),
       ),
     );
   }
 
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC), // Off-white clean Edukkit background
+      backgroundColor: context.scaffoldBg,
       appBar: AppBar(
-        backgroundColor: const Color(0xFFF8FAFC),
+        backgroundColor: context.scaffoldBg,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: true,
         leading: IconButton(
           onPressed: () => Navigator.pop(context),
-          icon: const Icon(
+          icon: Icon(
             Icons.arrow_back_ios_new_rounded,
-            color: Color(0xFF0F172A),
+            color: context.textPrimary,
             size: 18,
           ),
         ),
@@ -318,7 +368,7 @@ class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: GoogleFonts.plusJakartaSans(
-            color: const Color(0xFF0F172A),
+            color: context.textPrimary,
             fontSize: 16,
             fontWeight: FontWeight.w800,
           ),
@@ -342,11 +392,8 @@ class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(height: 4),
-              // 1. Course Hero Banner
-              _buildHeroBanner(context),
-
-              const SizedBox(height: 16),
+              // 1. Course Hero Banner (Removed as per request)
+              // _buildHeroBanner(context),
 
               // 2. Tab Section (Lessons | Resources)
               _buildTabSection(),
@@ -365,102 +412,6 @@ class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
     );
   }
 
-  // ── 1. Hero Banner ────────────────────────────────────────────────────────
-  Widget _buildHeroBanner(BuildContext context) {
-    final hasAsset = widget.course.assetPath != null && widget.course.assetPath!.isNotEmpty;
-    final hasNetwork = widget.course.thumbnailUrl.isNotEmpty;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final bannerHeight = (constraints.maxWidth * 0.54).clamp(170.0, 230.0);
-          return ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: SizedBox(
-              width: double.infinity,
-              height: bannerHeight,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  // Full-bleed Banner Image (ONE COMPLETE IMAGE)
-                  if (hasAsset)
-                    Image.asset(
-                      widget.course.assetPath!,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => _buildFallbackBanner(),
-                    )
-                  else if (hasNetwork)
-                    Image.network(
-                      widget.course.thumbnailUrl,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => _buildFallbackBanner(),
-                    )
-                  else
-                    _buildFallbackBanner(),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildFallbackBanner() {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [Color(0xFF3730A3), Color(0xFF5B21B6)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.2),
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Text(
-              widget.course.level.toUpperCase(),
-              style: GoogleFonts.plusJakartaSans(
-                color: Colors.white,
-                fontSize: 9,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            widget.course.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: GoogleFonts.plusJakartaSans(
-              color: Colors.white,
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            widget.course.shortDescription,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: GoogleFonts.plusJakartaSans(
-              color: Colors.white.withValues(alpha: 0.85),
-              fontSize: 12,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 
   // ── 2. Tab Section ────────────────────────────────────────────────────────
   Widget _buildTabSection() {
@@ -535,6 +486,37 @@ class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
 
   // ── 3. Lessons Playlist Content ──────────────────────────────────────────
   Widget _buildLessonsPlaylist(BuildContext context) {
+    if (_isLoadingLessons) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 48),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (_lessonsList.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 32),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: context.cardBg,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: context.borderColor),
+          ),
+          child: Text(
+            'Lessons for this course will appear here once published.',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: context.textSecondary,
+            ),
+          ),
+        ),
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(
@@ -566,7 +548,7 @@ class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Material(
-        color: Colors.white,
+        color: context.cardBg,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           onTap: () => _onLessonTap(lesson),
@@ -575,12 +557,12 @@ class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFF1F5F9)),
-              boxShadow: const [
+              border: Border.all(color: context.borderColor),
+              boxShadow: [
                 BoxShadow(
-                  color: Color(0x0A0F172A),
+                  color: context.isDarkMode ? const Color(0x28000000) : const Color(0x0A0F172A),
                   blurRadius: 8,
-                  offset: Offset(0, 3),
+                  offset: const Offset(0, 3),
                 ),
               ],
             ),
@@ -706,7 +688,7 @@ class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
-                          color: const Color(0xFF0F172A),
+                          color: context.textPrimary,
                           height: 1.25,
                         ),
                       ),
@@ -725,7 +707,7 @@ class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 10,
                               fontWeight: FontWeight.w500,
-                              color: const Color(0xFF64748B),
+                              color: context.textSecondary,
                             ),
                           ),
                         ],
@@ -743,7 +725,7 @@ class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF0EBFF), // Light purple badge
+                        color: context.isDarkMode ? const Color(0xFF2E236C) : const Color(0xFFF0EBFF),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
@@ -751,22 +733,22 @@ class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 10.5,
                           fontWeight: FontWeight.w700,
-                          color: const Color(0xFF4F46E5),
+                          color: const Color(0xFF818CF8),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8), // 8–10px gap between duration and 3-dot menu
+                    const SizedBox(width: 8),
 
                     // Three Dots Menu
                     InkWell(
                       onTap: () => _showLessonMenu(context, lesson),
                       borderRadius: BorderRadius.circular(12),
-                      child: const Padding(
-                        padding: EdgeInsets.all(4.0),
+                      child: Padding(
+                        padding: const EdgeInsets.all(4.0),
                         child: Icon(
                           Icons.more_vert_rounded,
                           size: 18,
-                          color: Color(0xFF94A3B8),
+                          color: context.textSecondary,
                         ),
                       ),
                     ),
@@ -793,33 +775,70 @@ class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
     );
   }
 
-  // ── 4. Bottom Promotional Card (Free Trial CTA) ───────────────────────────
+  // ── 4. Bottom Promotional Card ────────────────────────────────────────────
   Widget _buildBottomFreeTrialCard(BuildContext context) {
+    final isDark = context.isDarkMode;
+    // In free-only MVP mode, we show a simple 'All lessons are free' banner.
+    if (AppConfig.freeOnlyMode) {
+      return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF052E16) : const Color(0xFFF0FDF4),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: isDark ? const Color(0xFF166534) : const Color(0xFFBBF7D0)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF14532D) : const Color(0xFFDCFCE7),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(Icons.lock_open_rounded, color: Color(0xFF16A34A), size: 22),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'All lessons are free!',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12.5, fontWeight: FontWeight.w800, color: const Color(0xFF16A34A)),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Watch every lesson at no cost during our free launch.',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 10.5, fontWeight: FontWeight.w500, color: context.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    // ── Original paid-mode promotional card ───────────────────────────────
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFF4F0FF), // Subtle light purple background
+        color: isDark ? context.cardBg : const Color(0xFFF4F0FF),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2D9FF)),
+        border: Border.all(color: isDark ? context.borderColor : const Color(0xFFE2D9FF)),
       ),
       child: Row(
         children: [
-          // Gift Box Icon 🎁
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: const Color(0xFFEEF2FF),
+              color: isDark ? context.surfaceSubtleBg : const Color(0xFFEEF2FF),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(
-              Icons.card_giftcard_rounded,
-              color: Color(0xFF4F46E5),
-              size: 22,
-            ),
+            child: const Icon(Icons.card_giftcard_rounded, color: Color(0xFF4F46E5), size: 22),
           ),
           const SizedBox(width: 10),
-
-          // Promo details
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -827,43 +846,30 @@ class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
                 Text(
                   'Watch the first 3 lessons for free.',
                   style: GoogleFonts.plusJakartaSans(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
-                    color: const Color(0xFF0F172A),
-                  ),
+                    fontSize: 12.5, fontWeight: FontWeight.w800, color: context.textPrimary),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   'Enroll now to unlock all lessons, projects and resources.',
                   style: GoogleFonts.plusJakartaSans(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w500,
-                    color: const Color(0xFF64748B),
-                  ),
+                    fontSize: 10.5, fontWeight: FontWeight.w500, color: context.textSecondary),
                 ),
               ],
             ),
           ),
           const SizedBox(width: 8),
-
-          // Enroll Now Button
           OutlinedButton(
-            onPressed: () => _showEnrollDialog(context),
+            onPressed: () => _showEnrollDialog(),
             style: OutlinedButton.styleFrom(
               side: const BorderSide(color: Color(0xFF4F46E5), width: 1.2),
-              backgroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
+              backgroundColor: isDark ? context.surfaceBg : Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             ),
             child: Text(
               'Enroll Now',
               style: GoogleFonts.plusJakartaSans(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w800,
-                color: const Color(0xFF4F46E5),
-              ),
+                fontSize: 11.5, fontWeight: FontWeight.w800, color: const Color(0xFF818CF8)),
             ),
           ),
         ],
@@ -910,7 +916,7 @@ class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
             style: GoogleFonts.plusJakartaSans(
               fontSize: 16,
               fontWeight: FontWeight.w800,
-              color: const Color(0xFF0F172A),
+              color: context.textPrimary,
             ),
           ),
           const SizedBox(height: 4),
@@ -918,7 +924,7 @@ class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
             'Download project files, manuals, schematics and code samples.',
             style: GoogleFonts.plusJakartaSans(
               fontSize: 12,
-              color: const Color(0xFF64748B),
+              color: context.textSecondary,
             ),
           ),
           const SizedBox(height: 14),
@@ -932,16 +938,16 @@ class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
               return Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.cardBg,
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFFF1F5F9)),
+                  border: Border.all(color: context.borderColor),
                 ),
                 child: Row(
                   children: [
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFEEF2FF),
+                        color: context.surfaceSubtleBg,
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Icon(
@@ -960,7 +966,7 @@ class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
-                              color: const Color(0xFF0F172A),
+                              color: context.textPrimary,
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -968,7 +974,7 @@ class _CoursePlaylistScreenState extends State<CoursePlaylistScreen> {
                             '${res['type']} • ${res['size']}',
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 11,
-                              color: const Color(0xFF64748B),
+                              color: context.textSecondary,
                             ),
                           ),
                         ],

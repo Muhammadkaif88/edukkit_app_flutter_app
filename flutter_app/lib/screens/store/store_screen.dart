@@ -1,117 +1,100 @@
 import 'package:flutter/material.dart';
 import 'store_home_tab.dart';
-import 'store_category_tab.dart';
-import 'store_orders_tab.dart';
+import 'store_categories_tab.dart';
 import 'store_cart_tab.dart';
-import 'store_profile_tab.dart';
-import 'store_checkout_screen.dart';
+import 'store_orders_tab.dart';
+import 'store_account_tab.dart';
+import 'widgets/store_bottom_nav_bar.dart';
+import '../../core/core.dart';
 
+/// Root Store Shell providing a dedicated shopping experience
+/// with its own 5-tab StoreBottomNavigationBar and back navigation handling.
 class StoreScreen extends StatefulWidget {
-  const StoreScreen({super.key});
+  final int initialTab;
+  final VoidCallback? onExitStore;
+
+  const StoreScreen({
+    super.key,
+    this.initialTab = 0,
+    this.onExitStore,
+  });
 
   @override
   State<StoreScreen> createState() => _StoreScreenState();
 }
 
 class _StoreScreenState extends State<StoreScreen> {
-  int _currentIndex = 0;
-  final List<Map<String, dynamic>> _cartItems = [];
-  final List<Map<String, dynamic>> _orders = [
-    {'id': '#EDK-2401', 'items': 'Arduino Uno R3, ESP32 Wi-Fi Module', 'date': '02 May 2024', 'total': 830.0, 'status': 'Delivered', 'statusColor': 0xFF2E7D32},
-    {'id': '#EDK-2389', 'items': 'Robotics Starter Kit', 'date': '18 Apr 2024', 'total': 1299.0, 'status': 'Shipped', 'statusColor': 0xFF0277BD},
-    {'id': '#EDK-2371', 'items': 'SG90 Servo × 3, L298N Driver', 'date': '05 Apr 2024', 'total': 510.0, 'status': 'Processing', 'statusColor': 0xFFE65100},
-    {'id': '#EDK-2340', 'items': 'DHT11 Sensor × 2, HC-SR04', 'date': '22 Mar 2024', 'total': 200.0, 'status': 'Delivered', 'statusColor': 0xFF2E7D32},
-  ];
+  late int _currentIndex;
 
-  void _addToCart(Map<String, dynamic> product) {
-    setState(() {
-      final idx = _cartItems.indexWhere((i) => i['id'] == product['id']);
-      if (idx >= 0) {
-        _cartItems[idx]['qty'] = (_cartItems[idx]['qty'] as int) + 1;
-      } else {
-        _cartItems.add({...product, 'qty': 1});
-      }
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('${product['name']} added to cart!'),
-        backgroundColor: const Color(0xFF1976FF),
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 1),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-    );
+  @override
+  void initState() {
+    super.initState();
+    _currentIndex = widget.initialTab;
   }
 
-  void _onCheckout() {
-    final subtotal = _cartItems.fold(0.0, (s, i) => s + (i['price'] as double) * (i['qty'] as int));
-    final delivery = 49.0;
-    final total = subtotal + delivery;
+  void _onTabTapped(int index) {
+    if (index == _currentIndex) return;
+    setState(() {
+      _currentIndex = index;
+    });
+  }
 
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => StoreCheckoutScreen(
-          items: List.from(_cartItems),
-          subtotal: subtotal,
-          delivery: delivery,
-          total: total,
-          onOrderSuccess: () {
-            setState(() {
-              // Add new order to list
-              final orderId = '#EDK-${2402 + _orders.length}';
-              final itemsSummary = _cartItems.map((i) => '${i['name']} × ${i['qty']}').join(', ');
-              
-              _orders.insert(0, {
-                'id': orderId,
-                'items': itemsSummary,
-                'date': '08 May 2024',
-                'total': total,
-                'status': 'Processing',
-                'statusColor': 0xFFE65100,
-              });
-
-              _cartItems.clear();
-              _currentIndex = 2; // Switch to Orders tab
-            });
-          },
-        ),
-      ),
-    );
+  void _exitStore() {
+    if (widget.onExitStore != null) {
+      widget.onExitStore!();
+    } else {
+      Navigator.of(context).maybePop();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final tabs = [
-      StoreHomeTab(onAddToCart: _addToCart),
-      StoreCategoryTab(onAddToCart: _addToCart),
-      StoreOrdersTab(orders: _orders),
-      StoreCartTab(
-        cartItems: _cartItems,
-        onRemove: (id) => setState(
-            () => _cartItems.removeWhere((i) => i['id'] == id)),
-        onQtyChange: (id, delta) => setState(() {
-          final idx = _cartItems.indexWhere((i) => i['id'] == id);
-          if (idx >= 0) {
-            final newQty = (_cartItems[idx]['qty'] as int) + delta;
-            if (newQty <= 0) {
-              _cartItems.removeAt(idx);
-            } else {
-              _cartItems[idx]['qty'] = newQty;
-            }
-          }
-        }),
-        onCheckout: () => _onCheckout(),
+    final List<Widget> pages = [
+      StoreHomeTab(
+        onBackToMainApp: _exitStore,
+        onSwitchTab: _onTabTapped,
       ),
-      const StoreProfileTab(),
+      StoreCategoriesTab(
+        onBackToHome: () => _onTabTapped(0),
+      ),
+      StoreCartTab(
+        onBackToHome: () => _onTabTapped(0),
+        onStartShopping: () => _onTabTapped(0),
+      ),
+      StoreOrdersTab(
+        onBackToHome: () => _onTabTapped(0),
+        onStartShopping: () => _onTabTapped(0),
+      ),
+      StoreAccountTab(
+        onBackToHome: () => _onTabTapped(0),
+        onSwitchTab: _onTabTapped,
+      ),
     ];
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      extendBody: true,
-      body: IndexedStack(
-        index: _currentIndex,
-        children: tabs,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        // If not on Store Home tab, navigate back to Store Home tab first
+        if (_currentIndex != 0) {
+          setState(() {
+            _currentIndex = 0;
+          });
+        } else {
+          _exitStore();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: context.scaffoldBg,
+        extendBody: true,
+        body: IndexedStack(
+          index: _currentIndex,
+          children: pages,
+        ),
+        bottomNavigationBar: StoreBottomNavigationBar(
+          currentIndex: _currentIndex,
+          onTap: _onTabTapped,
+        ),
       ),
     );
   }

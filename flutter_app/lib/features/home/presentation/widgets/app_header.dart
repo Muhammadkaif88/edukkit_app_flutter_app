@@ -55,7 +55,23 @@ class HomeHeader extends StatelessWidget {
     if (onProfileTap != null) {
       onProfileTap!();
     } else {
-      Scaffold.of(context).openDrawer();
+      ScaffoldState? scaffoldState;
+      context.visitAncestorElements((element) {
+        if (element.widget is Scaffold) {
+          final state = (element as StatefulElement).state as ScaffoldState;
+          if (state.hasDrawer) {
+            scaffoldState = state;
+            return false; // Stop searching
+          }
+        }
+        return true;
+      });
+      
+      if (scaffoldState != null) {
+        scaffoldState!.openDrawer();
+      } else {
+        Scaffold.of(context).openDrawer(); // Fallback
+      }
     }
   }
 

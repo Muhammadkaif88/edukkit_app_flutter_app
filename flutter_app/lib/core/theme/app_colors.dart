@@ -24,18 +24,31 @@ abstract class AppColors {
   static const Color diyKits = Color(0xFF059669);
   static const Color store = Color(0xFF7C3AED);
 
-  // Neutral Palette
+  // Neutral Palette (Light)
   static const Color background = Color(0xFFF8FAFC);
   static const Color surface = Color(0xFFFFFFFF);
   static const Color surfaceSubtle = Color(0xFFF1F5F9);
   static const Color border = Color(0xFFE2E8F0);
   static const Color borderLight = Color(0xFFF1F5F9);
 
-  // Typography Colors
+  // Neutral Palette (Dark Theme Tokens)
+  static const Color darkBackground = Color(0xFF0B1220);
+  static const Color darkSurface = Color(0xFF111827);
+  static const Color darkCard = Color(0xFF1E293B);
+  static const Color darkSurfaceSubtle = Color(0xFF243047);
+  static const Color darkBorder = Color(0xFF334155);
+  static const Color darkBorderLight = Color(0xFF1E293B);
+
+  // Typography Colors (Light)
   static const Color textPrimary = Color(0xFF0F172A);
   static const Color textSecondary = Color(0xFF475569);
   static const Color textMuted = Color(0xFF94A3B8);
   static const Color textOnPrimary = Color(0xFFFFFFFF);
+
+  // Typography Colors (Dark)
+  static const Color darkTextPrimary = Color(0xFFF8FAFC);
+  static const Color darkTextSecondary = Color(0xFFA8B1C2);
+  static const Color darkTextMuted = Color(0xFF64748B);
 
   // Status & Feedback Colors
   static const Color success = Color(0xFF10B981);
@@ -63,4 +76,20 @@ abstract class AppColors {
       Color(0xFF5B5FEF),
     ],
   );
+}
+
+/// Dynamic Theme Extension on BuildContext for quick, clean, theme-aware styling
+extension ThemeContextExtension on BuildContext {
+  bool get isDarkMode => Theme.of(this).brightness == Brightness.dark;
+  Color get scaffoldBg => isDarkMode ? AppColors.darkBackground : AppColors.background;
+  Color get cardBg => isDarkMode ? AppColors.darkCard : AppColors.surface;
+  Color get surfaceBg => isDarkMode ? AppColors.darkSurface : AppColors.surface;
+  Color get surfaceSubtleBg => isDarkMode ? AppColors.darkSurfaceSubtle : AppColors.surfaceSubtle;
+  Color get textPrimary => isDarkMode ? AppColors.darkTextPrimary : AppColors.textPrimary;
+  Color get textSecondary => isDarkMode ? AppColors.darkTextSecondary : AppColors.textSecondary;
+  Color get textMuted => isDarkMode ? AppColors.darkTextMuted : AppColors.textMuted;
+  Color get borderColor => isDarkMode ? AppColors.darkBorder : AppColors.border;
+  Color get borderLightColor => isDarkMode ? AppColors.darkBorderLight : AppColors.borderLight;
+  Color get circularButtonBg => isDarkMode ? AppColors.darkCard : Colors.white;
+  Color get buttonIconColor => isDarkMode ? AppColors.darkTextPrimary : const Color(0xFF1A1A1A);
 }

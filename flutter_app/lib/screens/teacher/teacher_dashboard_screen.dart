@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../core/core.dart';
 import '../../providers/auth_provider.dart';
 
 class TeacherDashboardScreen extends StatefulWidget {
@@ -67,9 +68,9 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen>
     final auth = Provider.of<AuthProvider>(context, listen: false);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FE),
+      backgroundColor: context.scaffoldBg,
       body: NestedScrollView(
-        headerSliverBuilder: (_, __) => [
+        headerSliverBuilder: (context, innerBoxIsScrolled) => [
           SliverAppBar(
             expandedHeight: 190,
             pinned: true,
@@ -127,7 +128,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen>
                                   margin: const EdgeInsets.only(top: 4),
                                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                   decoration: BoxDecoration(
-                                    color: Colors.white.withOpacity(0.2),
+                                    color: Colors.white.withValues(alpha: 0.2),
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                   child: const Text('TEACHER',
@@ -212,7 +213,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen>
             ),
             borderRadius: BorderRadius.circular(18),
             boxShadow: [
-              BoxShadow(color: const Color(0xFF00BFA5).withOpacity(0.3), blurRadius: 12, offset: const Offset(0, 4)),
+              BoxShadow(color: const Color(0xFF00BFA5).withValues(alpha: 0.3), blurRadius: 12, offset: const Offset(0, 4)),
             ],
           ),
           child: Row(
@@ -247,8 +248,8 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen>
           ),
         ),
 
-        const Text('All Classes',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF1A1A2E))),
+        Text('All Classes',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: context.textPrimary)),
         const SizedBox(height: 12),
 
         ..._myClasses.map((cls) => _buildClassCard(cls)),
@@ -270,28 +271,30 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen>
   }
 
   Widget _buildClassCard(Map<String, dynamic> cls) {
+    final isDark = context.isDarkMode;
     final color = Color(cls['color'] as int);
     final progress = cls['progress'] as double;
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardBg,
         borderRadius: BorderRadius.circular(18),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 4))],
+        border: isDark ? Border.all(color: context.borderColor) : null,
+        boxShadow: [BoxShadow(color: isDark ? const Color(0x28000000) : Colors.black.withValues(alpha: 0.05), blurRadius: 10, offset: const Offset(0, 4))],
       ),
       child: Column(
         children: [
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: color.withOpacity(0.08),
+              color: color.withValues(alpha: isDark ? 0.15 : 0.08),
               borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
             ),
             child: Row(
               children: [
                 Container(
                   padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(color: color.withOpacity(0.15), shape: BoxShape.circle),
+                  decoration: BoxDecoration(color: color.withValues(alpha: 0.15), shape: BoxShape.circle),
                   child: Icon(cls['icon'] as IconData, color: color, size: 22),
                 ),
                 const SizedBox(width: 12),
@@ -300,25 +303,26 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(cls['name'] as String,
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Color(0xFF1A1A2E))),
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: context.textPrimary)),
                       const SizedBox(height: 2),
                       Row(children: [
-                        Icon(Icons.people_outline, size: 13, color: Colors.grey.shade500),
+                        Icon(Icons.people_outline, size: 13, color: context.textSecondary),
                         const SizedBox(width: 4),
                         Text('${cls['students']} Students',
-                            style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
+                            style: TextStyle(fontSize: 12, color: context.textSecondary)),
                       ]),
                     ],
                   ),
                 ),
                 PopupMenuButton<String>(
+                  color: context.surfaceBg,
                   onSelected: (v) {},
                   itemBuilder: (_) => [
-                    const PopupMenuItem(value: 'edit', child: Text('Edit Class')),
-                    const PopupMenuItem(value: 'view', child: Text('View Students')),
-                    const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                    PopupMenuItem(value: 'edit', child: Text('Edit Class', style: TextStyle(color: context.textPrimary))),
+                    PopupMenuItem(value: 'view', child: Text('View Students', style: TextStyle(color: context.textPrimary))),
+                    PopupMenuItem(value: 'delete', child: Text('Delete', style: TextStyle(color: context.textPrimary))),
                   ],
-                  child: const Icon(Icons.more_vert, color: Colors.grey),
+                  child: Icon(Icons.more_vert, color: context.textSecondary),
                 ),
               ],
             ),
@@ -333,10 +337,10 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen>
                     Text('Progress: ${(progress * 100).toInt()}%',
                         style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
                     Row(children: [
-                      Icon(Icons.schedule_outlined, size: 13, color: Colors.grey.shade400),
+                      Icon(Icons.schedule_outlined, size: 13, color: context.textSecondary),
                       const SizedBox(width: 4),
                       Text(cls['nextClass'] as String,
-                          style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
+                          style: TextStyle(fontSize: 12, color: context.textSecondary)),
                     ]),
                   ],
                 ),
@@ -346,7 +350,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen>
                   child: LinearProgressIndicator(
                     value: progress,
                     minHeight: 6,
-                    backgroundColor: Colors.grey.shade200,
+                    backgroundColor: isDark ? context.surfaceSubtleBg : Colors.grey.shade200,
                     valueColor: AlwaysStoppedAnimation<Color>(color),
                   ),
                 ),
@@ -357,7 +361,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen>
                       child: OutlinedButton(
                         onPressed: () {},
                         style: OutlinedButton.styleFrom(
-                          side: BorderSide(color: color.withOpacity(0.5)),
+                          side: BorderSide(color: color.withValues(alpha: 0.5)),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                           padding: const EdgeInsets.symmetric(vertical: 9),
                         ),
@@ -389,25 +393,32 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen>
 
   // ── Tab 2: Students ───────────────────────────────────────────────
   Widget _buildStudents() {
+    final isDark = context.isDarkMode;
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         // Search
         Container(
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14),
-            boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 8)]),
+          decoration: BoxDecoration(
+            color: context.cardBg,
+            borderRadius: BorderRadius.circular(14),
+            border: isDark ? Border.all(color: context.borderColor) : null,
+            boxShadow: [BoxShadow(color: isDark ? const Color(0x28000000) : Colors.black.withValues(alpha: 0.05), blurRadius: 8)],
+          ),
           child: TextField(
+            style: TextStyle(color: context.textPrimary),
             decoration: InputDecoration(
               hintText: 'Search students...',
-              hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 14),
-              prefixIcon: const Icon(Icons.search, color: Colors.grey),
+              hintStyle: TextStyle(color: context.textSecondary, fontSize: 14),
+              prefixIcon: Icon(Icons.search, color: context.textSecondary),
               border: InputBorder.none,
               contentPadding: const EdgeInsets.symmetric(vertical: 14),
             ),
           ),
         ),
         const SizedBox(height: 16),
-        const Text('All Students', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF1A1A2E))),
+        Text('All Students', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: context.textPrimary)),
         const SizedBox(height: 12),
         ..._students.map((s) => _buildStudentCard(s)),
       ],
@@ -415,6 +426,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen>
   }
 
   Widget _buildStudentCard(Map<String, dynamic> student) {
+    final isDark = context.isDarkMode;
     final progress = student['progress'] as double;
     final pct = (progress * 100).toInt();
     final Color progressColor = pct >= 80
@@ -427,15 +439,16 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen>
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardBg,
         borderRadius: BorderRadius.circular(16),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 8, offset: const Offset(0, 3))],
+        border: isDark ? Border.all(color: context.borderColor) : null,
+        boxShadow: [BoxShadow(color: isDark ? const Color(0x28000000) : Colors.black.withValues(alpha: 0.04), blurRadius: 8, offset: const Offset(0, 3))],
       ),
       child: Row(
         children: [
           CircleAvatar(
             radius: 22,
-            backgroundColor: const Color(0xFF00695C).withOpacity(0.1),
+            backgroundColor: const Color(0xFF00695C).withValues(alpha: 0.1),
             child: Text(student['avatar'] as String,
                 style: const TextStyle(color: Color(0xFF00695C), fontWeight: FontWeight.bold, fontSize: 13)),
           ),
@@ -445,9 +458,9 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(student['name'] as String,
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF1A1A2E))),
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: context.textPrimary)),
                 Text(student['course'] as String,
-                    style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
+                    style: TextStyle(fontSize: 12, color: context.textSecondary)),
                 const SizedBox(height: 6),
                 Row(children: [
                   Expanded(
@@ -456,7 +469,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen>
                       child: LinearProgressIndicator(
                         value: progress,
                         minHeight: 5,
-                        backgroundColor: Colors.grey.shade200,
+                        backgroundColor: isDark ? context.surfaceSubtleBg : Colors.grey.shade200,
                         valueColor: AlwaysStoppedAnimation<Color>(progressColor),
                       ),
                     ),
@@ -484,7 +497,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Upload Content', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF1A1A2E))),
+          Text('Upload Content', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: context.textPrimary)),
           const SizedBox(height: 16),
           GridView.count(
             shrinkWrap: true,
@@ -503,7 +516,7 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen>
             ],
           ),
           const SizedBox(height: 24),
-          const Text('Recent Uploads', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF1A1A2E))),
+          Text('Recent Uploads', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: context.textPrimary)),
           const SizedBox(height: 12),
           _buildRecentUpload('Module 5 - Sensor Integration.mp4', 'Video', '128 MB', Icons.play_circle_outline, const Color(0xFF5D3AC8)),
           _buildRecentUpload('Week 3 Notes.pdf', 'PDF', '2.4 MB', Icons.picture_as_pdf_outlined, const Color(0xFFE65100)),
@@ -514,28 +527,29 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen>
   }
 
   Widget _buildUploadTile(String label, IconData icon, Color color) {
+
     return InkWell(
       onTap: () => _showUploadSnack(label),
       borderRadius: BorderRadius.circular(16),
       child: Container(
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.cardBg,
           borderRadius: BorderRadius.circular(16),
-          boxShadow: [BoxShadow(color: color.withOpacity(0.08), blurRadius: 10, offset: const Offset(0, 3))],
-          border: Border.all(color: Colors.grey.shade100),
+          boxShadow: [BoxShadow(color: color.withValues(alpha: 0.08), blurRadius: 10, offset: const Offset(0, 3))],
+          border: Border.all(color: context.borderColor),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
               padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(color: color.withOpacity(0.1), shape: BoxShape.circle),
+              decoration: BoxDecoration(color: color.withValues(alpha: 0.1), shape: BoxShape.circle),
               child: Icon(icon, color: color, size: 26),
             ),
             const SizedBox(height: 10),
-            Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Color(0xFF1A1A2E))),
+            Text(label, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: context.textPrimary)),
             const SizedBox(height: 4),
-            Text('Upload', style: TextStyle(fontSize: 11, color: Colors.grey.shade400)),
+            Text('Upload', style: TextStyle(fontSize: 11, color: context.textSecondary)),
           ],
         ),
       ),
@@ -543,19 +557,22 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen>
   }
 
   Widget _buildRecentUpload(String name, String type, String meta, IconData icon, Color color) {
+    final isDark = context.isDarkMode;
+
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardBg,
         borderRadius: BorderRadius.circular(14),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 8)],
+        border: isDark ? Border.all(color: context.borderColor) : null,
+        boxShadow: [BoxShadow(color: isDark ? const Color(0x28000000) : Colors.black.withValues(alpha: 0.04), blurRadius: 8)],
       ),
       child: Row(
         children: [
           Container(
             padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(10)),
+            decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(10)),
             child: Icon(icon, color: color, size: 22),
           ),
           const SizedBox(width: 12),
@@ -563,12 +580,12 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13), maxLines: 1, overflow: TextOverflow.ellipsis),
-                Text('$type  •  $meta', style: TextStyle(fontSize: 11, color: Colors.grey.shade500)),
+                Text(name, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: context.textPrimary), maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text('$type  •  $meta', style: TextStyle(fontSize: 11, color: context.textSecondary)),
               ],
             ),
           ),
-          const Icon(Icons.more_vert, color: Colors.grey, size: 20),
+          Icon(Icons.more_vert, color: context.textSecondary, size: 20),
         ],
       ),
     );
@@ -589,11 +606,12 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen>
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
+        backgroundColor: context.surfaceBg,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('Create New Class', style: TextStyle(fontWeight: FontWeight.bold)),
-        content: const Text('Class creation form coming soon!'),
+        title: Text('Create New Class', style: TextStyle(fontWeight: FontWeight.bold, color: context.textPrimary)),
+        content: Text('Class creation form coming soon!', style: TextStyle(color: context.textSecondary)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+          TextButton(onPressed: () => Navigator.pop(context), child: Text('Close', style: TextStyle(color: context.textSecondary))),
           ElevatedButton(
             onPressed: () => Navigator.pop(context),
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00695C)),
@@ -604,3 +622,4 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen>
     );
   }
 }
+

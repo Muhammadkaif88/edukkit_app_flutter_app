@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import '../../core/core.dart';
 import '../../providers/auth_provider.dart';
 
 /// Edukkit's available courses — update this list as new courses are added.
@@ -101,6 +102,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (identical(0, 0.0)) return ImageSource.gallery; // never true, just keep API
     return await showModalBottomSheet<ImageSource>(
       context: context,
+      backgroundColor: context.surfaceBg,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -114,33 +116,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
+                  color: context.borderColor,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
               const SizedBox(height: 16),
-              const Text(
+              Text(
                 'Update Profile Photo',
                 style: TextStyle(
-                    fontSize: 16, fontWeight: FontWeight.bold),
+                    fontSize: 16, fontWeight: FontWeight.bold, color: context.textPrimary),
               ),
               const SizedBox(height: 16),
               ListTile(
-                leading: const CircleAvatar(
-                  backgroundColor: Color(0xFFEEEBFF),
-                  child: Icon(Icons.photo_library_outlined,
+                leading: CircleAvatar(
+                  backgroundColor: context.isDarkMode ? const Color(0x304A40DF) : const Color(0xFFEEEBFF),
+                  child: const Icon(Icons.photo_library_outlined,
                       color: Color(0xFF4A40DF)),
                 ),
-                title: const Text('Choose from Gallery'),
+                title: Text('Choose from Gallery', style: TextStyle(color: context.textPrimary)),
                 onTap: () => Navigator.pop(ctx, ImageSource.gallery),
               ),
               ListTile(
-                leading: const CircleAvatar(
-                  backgroundColor: Color(0xFFEEEBFF),
-                  child: Icon(Icons.camera_alt_outlined,
+                leading: CircleAvatar(
+                  backgroundColor: context.isDarkMode ? const Color(0x304A40DF) : const Color(0xFFEEEBFF),
+                  child: const Icon(Icons.camera_alt_outlined,
                       color: Color(0xFF4A40DF)),
                 ),
-                title: const Text('Take a Photo'),
+                title: Text('Take a Photo', style: TextStyle(color: context.textPrimary)),
                 onTap: () => Navigator.pop(ctx, ImageSource.camera),
               ),
               const SizedBox(height: 8),
@@ -172,7 +174,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       lastDate: DateTime.now(),
       builder: (context, child) => Theme(
         data: Theme.of(context).copyWith(
-          colorScheme: const ColorScheme.light(primary: Color(0xFF4A40DF)),
+          colorScheme: ColorScheme.light(
+            primary: const Color(0xFF4A40DF),
+            surface: context.surfaceBg,
+            onSurface: context.textPrimary,
+          ),
         ),
         child: child!,
       ),
@@ -193,7 +199,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final canEditAcademic = _canEditAcademic(auth);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF6F7FB),
+      backgroundColor: context.scaffoldBg,
       body: CustomScrollView(
         slivers: [
           // ── Hero App Bar ────────────────────────────────────────────
@@ -493,13 +499,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const Icon(Icons.menu_book_outlined,
               color: Color(0xFF4A40DF), size: 22),
           const SizedBox(width: 16),
-          const SizedBox(
+          SizedBox(
             width: 110,
             child: Text(
               'Course',
               style: TextStyle(
                 fontSize: 13,
-                color: Colors.grey,
+                color: context.textSecondary,
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -508,11 +514,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: canEdit
                 ? DropdownButtonHideUnderline(
                     child: DropdownButton<String>(
+                      dropdownColor: context.surfaceBg,
                       value: _selectedCourse,
                       isExpanded: true,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 15,
-                        color: Color(0xFF2D2D2D),
+                        color: context.textPrimary,
                         fontWeight: FontWeight.w500,
                       ),
                       items: kEdukkitCourses
@@ -530,16 +537,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       Expanded(
                         child: Text(
                           _selectedCourse,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 15,
-                            color: Color(0xFF2D2D2D),
+                            color: context.textPrimary,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
                       ),
                       if (lockedForStudent)
-                        const Icon(Icons.lock_outline,
-                            size: 15, color: Colors.grey),
+                        Icon(Icons.lock_outline,
+                            size: 15, color: context.textSecondary),
                     ],
                   ),
           ),
@@ -557,13 +564,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const Icon(Icons.wc_outlined,
               color: Color(0xFF4A40DF), size: 22),
           const SizedBox(width: 16),
-          const SizedBox(
+          SizedBox(
             width: 110,
             child: Text(
               'Gender',
               style: TextStyle(
                 fontSize: 13,
-                color: Colors.grey,
+                color: context.textSecondary,
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -572,11 +579,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: _isEditing
                 ? DropdownButtonHideUnderline(
                     child: DropdownButton<String>(
+                      dropdownColor: context.surfaceBg,
                       value: _selectedGender,
                       isExpanded: true,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 15,
-                        color: Color(0xFF2D2D2D),
+                        color: context.textPrimary,
                         fontWeight: FontWeight.w500,
                       ),
                       items: _genderOptions
@@ -589,9 +597,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   )
                 : Text(
                     _selectedGender,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 15,
-                      color: Color(0xFF2D2D2D),
+                      color: context.textPrimary,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -613,13 +621,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
             const Icon(Icons.cake_outlined,
                 color: Color(0xFF4A40DF), size: 22),
             const SizedBox(width: 16),
-            const SizedBox(
+            SizedBox(
               width: 110,
               child: Text(
                 'Date of Birth',
                 style: TextStyle(
                   fontSize: 13,
-                  color: Colors.grey,
+                  color: context.textSecondary,
                   fontWeight: FontWeight.w500,
                 ),
               ),
@@ -630,8 +638,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 style: TextStyle(
                   fontSize: 15,
                   color: _dob == null
-                      ? Colors.grey.shade400
-                      : const Color(0xFF2D2D2D),
+                      ? context.textSecondary
+                      : context.textPrimary,
                   fontWeight: FontWeight.w500,
                 ),
               ),
@@ -651,6 +659,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     required IconData icon,
     required List<Widget> children,
   }) {
+    final isDark = context.isDarkMode;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -660,10 +670,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
             const SizedBox(width: 8),
             Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color: Color(0xFF2D2D2D),
+                color: context.textPrimary,
               ),
             ),
           ],
@@ -672,11 +682,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
         Container(
           width: double.infinity,
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: context.cardBg,
             borderRadius: BorderRadius.circular(16),
+            border: isDark ? Border.all(color: context.borderColor) : null,
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.04),
+                color: isDark ? const Color(0x28000000) : Colors.black.withValues(alpha: 0.04),
                 blurRadius: 12,
                 offset: const Offset(0, 4),
               ),
@@ -712,9 +723,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             width: 110,
             child: Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
-                color: Colors.grey,
+                color: context.textSecondary,
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -725,15 +736,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
               enabled: enabled,
               keyboardType: keyboardType,
               maxLines: maxLines,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 15,
-                color: Color(0xFF2D2D2D),
+                color: context.textPrimary,
                 fontWeight: FontWeight.w500,
               ),
               decoration: InputDecoration(
                 hintText: hint ?? label,
                 hintStyle:
-                    TextStyle(color: Colors.grey.shade400, fontSize: 15),
+                    TextStyle(color: context.textSecondary, fontSize: 15),
                 border: InputBorder.none,
                 isDense: true,
                 contentPadding: EdgeInsets.zero,
@@ -741,13 +752,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
           if (lockedForStudent && !enabled)
-            const Icon(Icons.lock_outline,
-                size: 15, color: Colors.grey),
+            Icon(Icons.lock_outline,
+                size: 15, color: context.textSecondary),
         ],
       ),
     );
   }
 
   Widget _buildDivider() =>
-      const Divider(height: 1, indent: 54, endIndent: 16);
+      Divider(height: 1, indent: 54, endIndent: 16, color: context.borderColor);
 }
+

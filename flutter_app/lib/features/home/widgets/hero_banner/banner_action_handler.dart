@@ -1,5 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../../services/api_service.dart';
+import '../../../../screens/courses/category_courses_screen.dart';
+import '../../../../screens/courses/course_detail_screen.dart';
+import '../../../../screens/courses/courses_home_screen.dart';
+import '../../../../screens/store/store_diy_kit_detail_screen.dart';
+import '../../../../screens/store/store_product_detail_screen.dart';
+import '../../../../screens/store/store_screen.dart';
 import '../../models/hero_banner_model.dart';
 
 /// Reusable Production Navigation Handler for Edukkit Banners.
@@ -17,24 +24,65 @@ class BannerActionHandler {
     switch (action) {
       case BannerClickAction.openCourse:
         if (target.isNotEmpty) {
-          Navigator.pushNamed(context, '/course-detail', arguments: {'courseId': target});
-        } else {
-          Navigator.pushNamed(context, '/courses');
+          final course = await ApiService().getCourseDetail(target);
+          if (!context.mounted) return;
+          if (course != null) {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => CourseDetailScreen(course: course)),
+            );
+            return;
+          }
+        }
+        if (context.mounted) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const CoursesHomeScreen()),
+          );
         }
         break;
 
       case BannerClickAction.openCategory:
-        if (target.isNotEmpty) {
-          Navigator.pushNamed(context, '/category-courses', arguments: {'category': target});
+        if (target.isNotEmpty && context.mounted) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => CategoryCoursesScreen(categoryTitle: target),
+            ),
+          );
         }
         break;
 
       case BannerClickAction.openProduct:
-      case BannerClickAction.openStore:
         if (target.isNotEmpty) {
-          Navigator.pushNamed(context, '/store', arguments: {'productId': target});
-        } else {
-          Navigator.pushNamed(context, '/store');
+          final product = await ApiService().getProductDetail(target);
+          if (!context.mounted) return;
+          if (product != null) {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => product.isDIYKit
+                    ? StoreDiyKitDetailScreen(kit: product)
+                    : StoreProductDetailScreen(product: product),
+              ),
+            );
+            return;
+          }
+        }
+        if (context.mounted) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const StoreScreen()),
+          );
+        }
+        break;
+
+      case BannerClickAction.openStore:
+        if (context.mounted) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const StoreScreen()),
+          );
         }
         break;
 
@@ -43,8 +91,8 @@ class BannerActionHandler {
       case BannerClickAction.openPdf:
       case BannerClickAction.openWebView:
         if (target.isNotEmpty) {
-          final Uri uri = Uri.parse(target);
-          if (await canLaunchUrl(uri)) {
+          final uri = Uri.tryParse(target);
+          if (uri != null && await canLaunchUrl(uri)) {
             await launchUrl(uri, mode: LaunchMode.externalApplication);
           } else {
             debugPrint('Could not launch URL: $target');
@@ -53,9 +101,16 @@ class BannerActionHandler {
         break;
 
       case BannerClickAction.openCustomScreen:
-        if (target.isNotEmpty) {
-          final routeName = target.startsWith('/') ? target : '/$target';
-          Navigator.pushNamed(context, routeName);
+        if (target.toLowerCase().contains('store') && context.mounted) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const StoreScreen()),
+          );
+        } else if (target.toLowerCase().contains('course') && context.mounted) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const CoursesHomeScreen()),
+          );
         }
         break;
 

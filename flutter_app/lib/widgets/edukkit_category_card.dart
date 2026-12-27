@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../core/core.dart';
 import 'edukkit_category_icon.dart';
 
 /// Reusable Edukkit Premium Category Card.
 /// Used in Courses Home ("Explore by Category") and Category views.
 /// Features soft pastel background (or optional full background image),
-/// white circular 3D icon container, bold category title, and course count.
+/// circular 3D icon container, bold category title, and course count.
 class EdukkitCategoryCard extends StatelessWidget {
   final String categoryName;
   final String courseCountText;
@@ -31,19 +32,20 @@ class EdukkitCategoryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const borderRadiusVal = 22.0;
+    final isDark = context.isDarkMode;
 
     return Container(
       width: width,
       decoration: BoxDecoration(
-        color: backgroundColor,
+        color: isDark ? context.cardBg : backgroundColor,
         borderRadius: BorderRadius.circular(borderRadiusVal),
         border: Border.all(
-          color: accentColor.withValues(alpha: 0.18),
+          color: isDark ? context.borderColor : accentColor.withValues(alpha: 0.18),
           width: 1.0,
         ),
         boxShadow: [
           BoxShadow(
-            color: accentColor.withValues(alpha: 0.08),
+            color: isDark ? const Color(0x28000000) : accentColor.withValues(alpha: 0.08),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -99,7 +101,7 @@ class EdukkitCategoryCard extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      // 3D Icon in White Circular Container
+                      // 3D Icon in Circular Container
                       EdukkitCategoryIcon(
                         iconAsset: iconAsset,
                         size: 60.0,
@@ -118,7 +120,7 @@ class EdukkitCategoryCard extends StatelessWidget {
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w800,
-                          color: const Color(0xFF0F172A),
+                          color: context.textPrimary,
                           letterSpacing: -0.2,
                         ),
                       ),
@@ -134,7 +136,7 @@ class EdukkitCategoryCard extends StatelessWidget {
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color: const Color(0xFF64748B),
+                          color: context.textSecondary,
                         ),
                       ),
                     ],

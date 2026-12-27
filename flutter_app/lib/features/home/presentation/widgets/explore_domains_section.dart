@@ -9,6 +9,8 @@ import '../../../../screens/courses/three_d_printing_courses_screen.dart';
 import '../../../../screens/courses/category_courses_screen.dart';
 import '../../../../screens/store/diy_kits_screen.dart';
 
+import '../../../../core/core.dart';
+
 /// Module 3 (LOCKED) – Production-Ready Explore Domains Section for Edukkit
 /// Squircle Rounded Category Container Layout matching exact design screenshot.
 /// Admin-ready architecture loading strictly from DomainModel.
@@ -93,7 +95,7 @@ class ExploreDomainsSection extends StatelessWidget {
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: sectionTitleSize,
                       fontWeight: FontWeight.w800,
-                      color: const Color(0xFF0F172A),
+                      color: context.textPrimary,
                       letterSpacing: -0.4,
                     ),
                   ),
@@ -103,7 +105,7 @@ class ExploreDomainsSection extends StatelessWidget {
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: subtitleSize,
                       fontWeight: FontWeight.w500,
-                      color: const Color(0xFF64748B),
+                      color: context.textSecondary,
                     ),
                   ),
                 ],
@@ -234,7 +236,7 @@ class _CircularDomainItemState extends State<CircularDomainItem> {
           style: GoogleFonts.plusJakartaSans(
             fontSize: widget.fontSize,
             fontWeight: FontWeight.w600,
-            color: const Color(0xFF0F172A),
+            color: context.textPrimary,
             height: 1.1,
           ),
         ),

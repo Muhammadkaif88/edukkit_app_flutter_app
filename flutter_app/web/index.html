@@ -32,7 +32,35 @@
   <title>flutter_app</title>
   <link rel="manifest" href="manifest.json">
 </head>
-<body>
+  <!-- Cashfree Web JS SDK v3 -->
+  <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
+  <script>
+    window.launchCashfreeCheckout = function(paymentSessionId, mode, redirectTarget) {
+      return new Promise(function(resolve, reject) {
+        try {
+          if (typeof Cashfree === 'undefined') {
+            console.error("[CashfreeSDK] Cashfree JS SDK is not loaded.");
+            reject(new Error("Cashfree JS SDK not loaded"));
+            return;
+          }
+          const cashfree = Cashfree({ mode: mode || "sandbox" });
+          cashfree.checkout({
+            paymentSessionId: paymentSessionId,
+            redirectTarget: redirectTarget || "_modal"
+          }).then(function(result) {
+            console.log("[CashfreeSDK] Checkout finished:", result);
+            resolve(result || {});
+          }).catch(function(err) {
+            console.error("[CashfreeSDK] Checkout error:", err);
+            reject(err);
+          });
+        } catch (e) {
+          console.error("[CashfreeSDK] Exception:", e);
+          reject(e);
+        }
+      });
+    };
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

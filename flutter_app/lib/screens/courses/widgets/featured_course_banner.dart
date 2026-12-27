@@ -53,35 +53,49 @@ class FeaturedCourseBanner extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  // 1. FULL-BLEED COMPLETE ARTWORK IMAGE
-                  Image.asset(
-                    primaryImagePath,
-                    fit: BoxFit.cover,
-                    alignment: Alignment.center,
-                    errorBuilder: (context, error, stackTrace) {
-                      return Image.asset(
-                        'assets/images/home/featured_course_banner_artwork.png',
+                  // 1. FULL-BLEED COMPLETE ARTWORK IMAGE (presigned URL or local asset)
+                  if (course.thumbnailUrl.startsWith('http://') ||
+                      course.thumbnailUrl.startsWith('https://'))
+                    Image.network(
+                      course.thumbnailUrl,
+                      fit: BoxFit.cover,
+                      alignment: Alignment.center,
+                      errorBuilder: (context, error, stackTrace) => Image.asset(
+                        primaryImagePath,
                         fit: BoxFit.cover,
                         alignment: Alignment.center,
-                        errorBuilder: (context, error, stackTrace) {
-                          return Image.asset(
-                            'assets/images/featured_course_banner_artwork.png',
-                            fit: BoxFit.cover,
-                            alignment: Alignment.center,
-                            errorBuilder: (context, error, stackTrace) {
-                              return Image.asset(
-                                'assets/images/home/course_robotics_student.png',
-                                fit: BoxFit.cover,
-                                alignment: Alignment.center,
-                                errorBuilder: (context, error, stackTrace) =>
-                                    _buildFallbackVisual(),
-                              );
-                            },
-                          );
-                        },
-                      );
-                    },
-                  ),
+                        errorBuilder: (_, _, _) => _buildFallbackVisual(),
+                      ),
+                    )
+                  else
+                    Image.asset(
+                      primaryImagePath,
+                      fit: BoxFit.cover,
+                      alignment: Alignment.center,
+                      errorBuilder: (context, error, stackTrace) {
+                        return Image.asset(
+                          'assets/images/home/featured_course_banner_artwork.png',
+                          fit: BoxFit.cover,
+                          alignment: Alignment.center,
+                          errorBuilder: (context, error, stackTrace) {
+                            return Image.asset(
+                              'assets/images/featured_course_banner_artwork.png',
+                              fit: BoxFit.cover,
+                              alignment: Alignment.center,
+                              errorBuilder: (context, error, stackTrace) {
+                                return Image.asset(
+                                  'assets/images/home/course_robotics_student.png',
+                                  fit: BoxFit.cover,
+                                  alignment: Alignment.center,
+                                  errorBuilder: (context, error, stackTrace) =>
+                                      _buildFallbackVisual(),
+                                );
+                              },
+                            );
+                          },
+                        );
+                      },
+                    ),
 
                   // 2. SINGLE FLOATING CTA OVERLAY BUTTON ("Explore Course →")
                   Positioned(

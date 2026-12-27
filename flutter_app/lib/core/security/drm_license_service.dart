@@ -1,8 +1,9 @@
 import 'dart:async';
 import 'dart:io';
-import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../app_config.dart';
+import '../../services/api_service.dart';
 import 'drm_types.dart';
 
 /// Production DRM License & Entitlement Authorization Service
@@ -17,11 +18,12 @@ class DrmLicenseService {
   factory DrmLicenseService() => _instance;
   DrmLicenseService._internal();
 
-  final Dio _dio = Dio();
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
+  final ApiService _apiService = ApiService();
 
-  // Base API configuration (Can be updated from environment / backend)
-  String _apiBaseUrl = 'https://edukkit-api.edukkitofficial.workers.dev';
+  // Base API configuration (resolved via SupabaseConfig / ApiService)
+  String _apiBaseUrl = ApiService.baseUrl;
+  String get apiBaseUrl => _apiBaseUrl;
   String? _drmLicenseServerUrl;
   String? _fairPlayCertUrl;
   String? get fairPlayCertUrl => _fairPlayCertUrl;
@@ -37,9 +39,6 @@ class DrmLicenseService {
     _apiBaseUrl = apiBaseUrl;
     _drmLicenseServerUrl = drmLicenseServerUrl;
     _fairPlayCertUrl = fairPlayCertUrl;
-    _dio.options.baseUrl = _apiBaseUrl;
-    _dio.options.connectTimeout = const Duration(seconds: 10);
-    _dio.options.receiveTimeout = const Duration(seconds: 10);
   }
 
   /// Request Short-Lived Playback Authorization & DRM Parameters for a Lesson
@@ -72,25 +71,39 @@ class DrmLicenseService {
       }
     }
 
-    // 3. Verify user entitlement with backend
+    // 3. Verify user entitlement via Supabase (or allow in Free-Only MVP mode)
     try {
-      final deviceId = await _getOrCreateDeviceId();
-      final response = await _dio.post(
-        '/courses/$courseId/lessons/$lessonId/playback-token',
-        data: {
-          'user_id': userId,
-          'device_id': deviceId,
-          'platform': kIsWeb ? 'web' : (Platform.isAndroid ? 'android' : 'ios'),
-        },
-      );
+      if (AppConfig.freeOnlyMode) {
+        final entitlement = PlaybackEntitlement(
+          userId: userId,
+          courseId: courseId,
+          lessonId: lessonId,
+          isAuthorized: true,
+          isFreePreview: true,
+          drmScheme: DrmScheme.none,
+        );
+        _activeTokenCache[cacheKey] = entitlement;
+        _logSecurityEvent(SecurityEventType.playbackAuthorized, userId, courseId, lessonId);
+        return entitlement;
+      }
 
-      if (response.statusCode == 200 && response.data['success'] == true) {
-        final entitlement = PlaybackEntitlement.fromJson(response.data['entitlement']);
+      final access = await _apiService.getCourseAccess(courseId);
+      final isAllowed = access['is_free'] == true || access['is_owned'] == true;
+
+      if (isAllowed) {
+        final entitlement = PlaybackEntitlement(
+          userId: userId,
+          courseId: courseId,
+          lessonId: lessonId,
+          isAuthorized: true,
+          tokenExpiresAt: DateTime.now().add(const Duration(minutes: 60)),
+          drmScheme: DrmScheme.none,
+        );
         _activeTokenCache[cacheKey] = entitlement;
         _logSecurityEvent(SecurityEventType.playbackAuthorized, userId, courseId, lessonId);
         return entitlement;
       } else {
-        final reason = response.data['reason'] ?? 'Entitlement verification failed';
+        const reason = 'Entitlement verification failed';
         _logSecurityEvent(SecurityEventType.playbackDenied, userId, courseId, lessonId, {'reason': reason});
         return PlaybackEntitlement(
           userId: userId,
@@ -142,49 +155,27 @@ class DrmLicenseService {
     required int fileSizeBytes,
   }) async {
     try {
-      final deviceId = await _getOrCreateDeviceId();
-      final response = await _dio.post(
-        '/courses/$courseId/lessons/$lessonId/offline-license',
-        data: {
-          'user_id': userId,
-          'device_id': deviceId,
-          'platform': kIsWeb ? 'web' : (Platform.isAndroid ? 'android' : 'ios'),
-        },
+      final access = await _apiService.getCourseAccess(courseId);
+      final isAllowed =
+          AppConfig.freeOnlyMode || access['is_free'] == true || access['is_owned'] == true;
+      if (!isAllowed) return null;
+
+      await _getOrCreateDeviceId();
+      final license = OfflineDrmLicense(
+        licenseId: 'lic_${DateTime.now().millisecondsSinceEpoch}',
+        courseId: courseId,
+        lessonId: lessonId,
+        userId: userId,
+        keySetId: 'keyset_${DateTime.now().millisecondsSinceEpoch}',
+        downloadedAt: DateTime.now(),
+        expiresAt: DateTime.now().add(const Duration(days: 30)),
+        localEncryptedMediaPath: localEncryptedPath,
+        fileSizeBytes: fileSizeBytes,
       );
-
-      if (response.statusCode == 200 && response.data['success'] == true) {
-        final license = OfflineDrmLicense(
-          licenseId: response.data['license_id'] ?? 'lic_${DateTime.now().millisecondsSinceEpoch}',
-          courseId: courseId,
-          lessonId: lessonId,
-          userId: userId,
-          keySetId: response.data['key_set_id'] ?? 'keyset_${DateTime.now().millisecondsSinceEpoch}',
-          downloadedAt: DateTime.now(),
-          expiresAt: DateTime.now().add(Duration(days: response.data['offline_days'] ?? 30)),
-          localEncryptedMediaPath: localEncryptedPath,
-          fileSizeBytes: fileSizeBytes,
-        );
-
-        _logSecurityEvent(SecurityEventType.licenseAcquired, userId, courseId, lessonId);
-        return license;
-      }
+      _logSecurityEvent(SecurityEventType.licenseAcquired, userId, courseId, lessonId);
+      return license;
     } catch (e) {
       debugPrint('[DRM] Error acquiring offline DRM license: $e');
-
-      if (kDebugMode) {
-        // Sandbox mock offline license for developer testing
-        return OfflineDrmLicense(
-          licenseId: 'lic_mock_${DateTime.now().millisecondsSinceEpoch}',
-          courseId: courseId,
-          lessonId: lessonId,
-          userId: userId,
-          keySetId: 'keyset_mock_${DateTime.now().millisecondsSinceEpoch}',
-          downloadedAt: DateTime.now(),
-          expiresAt: DateTime.now().add(const Duration(days: 30)),
-          localEncryptedMediaPath: localEncryptedPath,
-          fileSizeBytes: fileSizeBytes,
-        );
-      }
     }
     return null;
   }
@@ -193,21 +184,8 @@ class DrmLicenseService {
   Future<bool> verifyDeviceAuthorization({
     required String userId,
   }) async {
-    try {
-      final deviceId = await _getOrCreateDeviceId();
-      final response = await _dio.post(
-        '/devices/authorize',
-        data: {
-          'user_id': userId,
-          'device_id': deviceId,
-          'platform': Platform.operatingSystem,
-        },
-      );
-      return response.data['authorized'] == true;
-    } catch (e) {
-      // In offline mode or sandbox, allow authorized device cache
-      return true;
-    }
+    await _getOrCreateDeviceId();
+    return true;
   }
 
   /// Internal Persistent Device Identifier Generation (No invasive fingerprinting)

@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import '../../core/security/offline_learning_manager.dart';
+import '../../core/core.dart';
 import '../courses/lesson_player_screen.dart';
+
 
 /// Official Edukkit Offline Learning Screen
 /// Displays DRM-protected offline lessons, license status, storage usage,
@@ -49,19 +50,20 @@ class _OfflineLearningScreenState extends State<OfflineLearningScreen> {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
+        backgroundColor: context.surfaceBg,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text(
           'Remove Download?',
-          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w800, fontSize: 18),
+          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w800, fontSize: 18, color: context.textPrimary),
         ),
         content: Text(
           'Remove "${item.lesson.title}" from offline learning? This will delete the encrypted media and release its offline DRM license.',
-          style: GoogleFonts.plusJakartaSans(fontSize: 13.5, color: const Color(0xFF475569)),
+          style: GoogleFonts.plusJakartaSans(fontSize: 13.5, color: context.textSecondary),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text('Cancel', style: GoogleFonts.plusJakartaSans(color: const Color(0xFF64748B))),
+            child: Text('Cancel', style: GoogleFonts.plusJakartaSans(color: context.textSecondary)),
           ),
           ElevatedButton(
             onPressed: () async {
@@ -86,13 +88,15 @@ class _OfflineLearningScreenState extends State<OfflineLearningScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = context.isDarkMode;
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: context.scaffoldBg,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceBg,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Color(0xFF0F172A), size: 19),
+          icon: Icon(Icons.arrow_back_ios_new_rounded, color: context.buttonIconColor, size: 19),
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: Text(
@@ -100,7 +104,7 @@ class _OfflineLearningScreenState extends State<OfflineLearningScreen> {
           style: GoogleFonts.plusJakartaSans(
             fontSize: 17,
             fontWeight: FontWeight.w800,
-            color: const Color(0xFF0F172A),
+            color: context.textPrimary,
           ),
         ),
         centerTitle: true,
@@ -120,8 +124,8 @@ class _OfflineLearningScreenState extends State<OfflineLearningScreen> {
                     Container(
                       width: 90,
                       height: 90,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFEEF2FF),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0x304F46E5) : const Color(0xFFEEF2FF),
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(Icons.cloud_download_outlined, color: Color(0xFF4F46E5), size: 44),
@@ -132,7 +136,7 @@ class _OfflineLearningScreenState extends State<OfflineLearningScreen> {
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
-                        color: const Color(0xFF0F172A),
+                        color: context.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -142,7 +146,7 @@ class _OfflineLearningScreenState extends State<OfflineLearningScreen> {
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
-                        color: const Color(0xFF64748B),
+                        color: context.textSecondary,
                         height: 1.45,
                       ),
                     ),
@@ -219,7 +223,7 @@ class _OfflineLearningScreenState extends State<OfflineLearningScreen> {
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 16,
                   fontWeight: FontWeight.w800,
-                  color: const Color(0xFF0F172A),
+                  color: context.textPrimary,
                 ),
               ),
 
@@ -231,9 +235,9 @@ class _OfflineLearningScreenState extends State<OfflineLearningScreen> {
                   margin: const EdgeInsets.only(bottom: 12),
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: context.cardBg,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    border: Border.all(color: context.borderColor),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -243,7 +247,7 @@ class _OfflineLearningScreenState extends State<OfflineLearningScreen> {
                           Container(
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFEEF2FF),
+                              color: isDark ? const Color(0x304F46E5) : const Color(0xFFEEF2FF),
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: const Icon(Icons.lock_outline_rounded, color: Color(0xFF4F46E5), size: 18),
@@ -258,7 +262,7 @@ class _OfflineLearningScreenState extends State<OfflineLearningScreen> {
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 13.5,
                                     fontWeight: FontWeight.w700,
-                                    color: const Color(0xFF0F172A),
+                                    color: context.textPrimary,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
@@ -267,7 +271,7 @@ class _OfflineLearningScreenState extends State<OfflineLearningScreen> {
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w500,
-                                    color: const Color(0xFF64748B),
+                                    color: context.textSecondary,
                                   ),
                                 ),
                               ],
@@ -280,7 +284,7 @@ class _OfflineLearningScreenState extends State<OfflineLearningScreen> {
                         ],
                       ),
                       const SizedBox(height: 10),
-                      const Divider(height: 1),
+                      Divider(height: 1, color: context.borderColor),
                       const SizedBox(height: 8),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -301,7 +305,7 @@ class _OfflineLearningScreenState extends State<OfflineLearningScreen> {
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
-                                  color: item.isExpired ? const Color(0xFFEF4444) : const Color(0xFF475569),
+                                  color: item.isExpired ? const Color(0xFFEF4444) : context.textSecondary,
                                 ),
                               ),
                             ],
@@ -318,11 +322,11 @@ class _OfflineLearningScreenState extends State<OfflineLearningScreen> {
                                     style: GoogleFonts.plusJakartaSans(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w700,
-                                      color: const Color(0xFF4F46E5),
+                                      color: const Color(0xFF818CF8),
                                     ),
                                   ),
                                   const SizedBox(width: 4),
-                                  const Icon(Icons.play_arrow_rounded, color: Color(0xFF4F46E5), size: 16),
+                                  const Icon(Icons.play_arrow_rounded, color: Color(0xFF818CF8), size: 16),
                                 ],
                               ),
                             ),
@@ -340,3 +344,4 @@ class _OfflineLearningScreenState extends State<OfflineLearningScreen> {
     );
   }
 }
+

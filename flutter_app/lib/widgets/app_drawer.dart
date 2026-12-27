@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+import '../core/core.dart';
 import '../providers/auth_provider.dart';
 import '../screens/profile/profile_screen.dart';
 import '../screens/learning/my_learning_screen.dart';
@@ -36,8 +37,8 @@ class AppDrawer extends StatelessWidget {
 
     final bool isGuest = authProvider == null || authProvider.role == UserRole.guest;
     final String rawUserName = (authProvider?.userName ?? '').trim();
-    final String userName = (rawUserName.isEmpty || rawUserName == 'Guest') ? 'Muhammed Kaif' : rawUserName;
-    final String userEmail = authProvider?.userEmail ?? (isGuest ? 'Guest User' : 'kaif@edukkit.com');
+    final String userName = (rawUserName.isEmpty || rawUserName == 'Guest') ? 'Guest User' : rawUserName;
+    final String userEmail = authProvider?.userEmail ?? (isGuest ? 'Sign in to sync your courses' : '');
     final String? userPhoto = authProvider?.userPhotoUrl;
 
     final bool isAdmin = authProvider != null && (authProvider.role == UserRole.admin || userEmail.toLowerCase() == 'iam@edukkit.com');
@@ -63,7 +64,7 @@ class AppDrawer extends StatelessWidget {
       child: Drawer(
         elevation: 16,
         shadowColor: Colors.black.withValues(alpha: 0.25),
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceBg,
         surfaceTintColor: Colors.transparent,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.only(
@@ -85,9 +86,9 @@ class AppDrawer extends StatelessWidget {
                 },
                 child: Container(
                   padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     border: Border(
-                      bottom: BorderSide(color: Color(0xFFF1F5F9), width: 1.5),
+                      bottom: BorderSide(color: context.borderColor, width: 1.5),
                     ),
                   ),
                   child: Row(
@@ -96,10 +97,11 @@ class AppDrawer extends StatelessWidget {
                       Container(
                         width: 52,
                         height: 52,
-                        decoration: const BoxDecoration(
+                        decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: Color(0xFFF1F5F9),
-                          boxShadow: [
+                          color: context.surfaceSubtleBg,
+                          border: Border.all(color: context.borderColor, width: 1.0),
+                          boxShadow: const [
                             BoxShadow(
                               color: Color(0x0E000000),
                               blurRadius: 10,
@@ -112,16 +114,16 @@ class AppDrawer extends StatelessWidget {
                               ? Image.network(
                                   userPhoto,
                                   fit: BoxFit.cover,
-                                  errorBuilder: (ctx, err, stack) => const Icon(
+                                  errorBuilder: (ctx, err, stack) => Icon(
                                     Icons.person_rounded,
                                     size: 30,
-                                    color: Color(0xFF475569),
+                                    color: context.textSecondary,
                                   ),
                                 )
-                              : const Icon(
+                              : Icon(
                                   Icons.person_rounded,
                                   size: 30,
-                                  color: Color(0xFF475569),
+                                  color: context.textSecondary,
                                 ),
                         ),
                       ),
@@ -135,7 +137,7 @@ class AppDrawer extends StatelessWidget {
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w800,
-                                color: const Color(0xFF0F172A),
+                                color: context.textPrimary,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -366,9 +368,9 @@ class AppDrawer extends StatelessWidget {
               // 3. BOTTOM SECTION (Login/Sign Up if guest, Logout if logged in)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   border: Border(
-                    top: BorderSide(color: Color(0xFFF1F5F9), width: 1.5),
+                    top: BorderSide(color: context.borderColor, width: 1.5),
                   ),
                 ),
                 child: _DrawerTile(
@@ -425,7 +427,7 @@ class _DrawerTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final Color itemColor = isDestructive
         ? const Color(0xFFEF4444)
-        : (isSelected ? const Color(0xFF1976FF) : (iconColor ?? const Color(0xFF334155)));
+        : (isSelected ? const Color(0xFF1976FF) : (iconColor ?? context.textPrimary));
 
     final Color bgColor = isSelected
         ? const Color(0xFF1976FF).withValues(alpha: 0.10)

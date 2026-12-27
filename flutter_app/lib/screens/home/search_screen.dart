@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shimmer/shimmer.dart';
+import '../../core/core.dart';
 import '../../providers/search_provider.dart';
 import '../../models/search_result_model.dart';
 
@@ -33,9 +34,10 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     final searchProvider = Provider.of<SearchProvider>(context);
+    final isDark = context.isDarkMode;
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: context.scaffoldBg,
       appBar: PreferredSize(
         preferredSize: const Size.fromHeight(70),
         child: SafeArea(
@@ -43,10 +45,10 @@ class _SearchScreenState extends State<SearchScreen> {
             height: 70,
             padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: context.surfaceBg,
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.05),
+                  color: isDark ? const Color(0x33000000) : Colors.black.withValues(alpha: 0.05),
                   blurRadius: 10,
                   offset: const Offset(0, 2),
                 ),
@@ -55,28 +57,28 @@ class _SearchScreenState extends State<SearchScreen> {
             child: Row(
               children: [
                 IconButton(
-                  icon: const Icon(Icons.arrow_back, color: Colors.black87),
+                  icon: Icon(Icons.arrow_back, color: context.buttonIconColor),
                   onPressed: () => Navigator.pop(context),
                 ),
                 Expanded(
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF1F3F4),
+                      color: isDark ? context.surfaceSubtleBg : const Color(0xFFF1F3F4),
                       borderRadius: BorderRadius.circular(30),
                     ),
                     child: TextField(
                       controller: _searchController,
                       focusNode: _focusNode,
                       onChanged: (value) => searchProvider.updateQuery(value),
-                      style: const TextStyle(fontSize: 16, color: Colors.black87),
+                      style: TextStyle(fontSize: 16, color: context.textPrimary),
                       decoration: InputDecoration(
                         hintText: "Search Edukkit...",
-                        hintStyle: const TextStyle(color: Colors.grey),
+                        hintStyle: TextStyle(color: context.textSecondary),
                         border: InputBorder.none,
                         suffixIcon: _searchController.text.isNotEmpty
                             ? IconButton(
-                                icon: const Icon(Icons.clear, color: Colors.black54),
+                                icon: Icon(Icons.clear, color: context.textSecondary),
                                 onPressed: () {
                                   _searchController.clear();
                                   searchProvider.updateQuery("");
@@ -88,7 +90,7 @@ class _SearchScreenState extends State<SearchScreen> {
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.tune_rounded, color: Color(0xFF0F172A), size: 22),
+                  icon: Icon(Icons.tune_rounded, color: context.buttonIconColor, size: 22),
                   onPressed: () => _showFilterMenu(context),
                 ),
               ],
@@ -113,6 +115,8 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Widget _buildInitialState(SearchProvider provider) {
+    final isDark = context.isDarkMode;
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -122,9 +126,9 @@ class _SearchScreenState extends State<SearchScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
+                Text(
                   "Recent Searches",
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: context.textPrimary),
                 ),
                 TextButton(
                   onPressed: () => provider.clearHistory(),
@@ -136,23 +140,23 @@ class _SearchScreenState extends State<SearchScreen> {
               spacing: 10,
               children: provider.recentSearches.map((item) {
                 return InputChip(
-                  label: Text(item),
-                  backgroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: Colors.grey.shade300)),
+                  label: Text(item, style: TextStyle(color: context.textPrimary)),
+                  backgroundColor: context.cardBg,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: context.borderColor)),
                   onPressed: () {
                     _searchController.text = item;
                     provider.updateQuery(item);
                   },
                   onDeleted: () => provider.removeSearchHistoryItem(item),
-                  deleteIcon: const Icon(Icons.close, size: 14),
+                  deleteIcon: Icon(Icons.close, size: 14, color: context.textSecondary),
                 );
               }).toList(),
             ),
             const SizedBox(height: 24),
           ],
-          const Text(
+          Text(
             "Trending Searches",
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: context.textPrimary),
           ),
           const SizedBox(height: 12),
           ListView.builder(
@@ -166,13 +170,13 @@ class _SearchScreenState extends State<SearchScreen> {
                 leading: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF1F3F4),
+                    color: isDark ? context.surfaceSubtleBg : const Color(0xFFF1F3F4),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: const Icon(Icons.trending_up, color: Color(0xFF5D3AC8), size: 20),
                 ),
-                title: Text(item, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
-                trailing: const Icon(Icons.north_west, color: Colors.grey, size: 18), // YouTube style "fill" icon
+                title: Text(item, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: context.textPrimary)),
+                trailing: Icon(Icons.north_west, color: context.textSecondary, size: 18),
                 onTap: () {
                   _searchController.text = item;
                   provider.updateQuery(item);
@@ -181,12 +185,11 @@ class _SearchScreenState extends State<SearchScreen> {
             },
           ),
           const SizedBox(height: 24),
-          const Text(
+          Text(
             "Recently Viewed",
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: context.textPrimary),
           ),
           const SizedBox(height: 12),
-          // Placeholder for recently viewed items
           SizedBox(
             height: 120,
             child: ListView.builder(
@@ -197,11 +200,11 @@ class _SearchScreenState extends State<SearchScreen> {
                   width: 100,
                   margin: const EdgeInsets.only(right: 12),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: context.cardBg,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.grey.shade200),
+                    border: Border.all(color: context.borderColor),
                   ),
-                  child: const Center(child: Icon(Icons.image, color: Colors.grey)),
+                  child: Center(child: Icon(Icons.image, color: context.textSecondary)),
                 );
               },
             ),
@@ -212,18 +215,20 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Widget _buildShimmerLoading() {
+    final isDark = context.isDarkMode;
+
     return ListView.builder(
       padding: const EdgeInsets.all(20),
       itemCount: 5,
       itemBuilder: (context, index) {
         return Shimmer.fromColors(
-          baseColor: Colors.grey[300]!,
-          highlightColor: Colors.grey[100]!,
+          baseColor: isDark ? const Color(0xFF1E293B) : Colors.grey[300]!,
+          highlightColor: isDark ? const Color(0xFF334155) : Colors.grey[100]!,
           child: Container(
             margin: const EdgeInsets.only(bottom: 16),
             height: 100,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: context.cardBg,
               borderRadius: BorderRadius.circular(16),
             ),
           ),
@@ -237,16 +242,16 @@ class _SearchScreenState extends State<SearchScreen> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.search_off, size: 80, color: Colors.grey.shade300),
+          Icon(Icons.search_off, size: 80, color: context.textSecondary),
           const SizedBox(height: 16),
-          const Text(
+          Text(
             "No results found",
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.grey),
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: context.textPrimary),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             "Try searching for something else",
-            style: TextStyle(color: Colors.grey),
+            style: TextStyle(color: context.textSecondary),
           ),
         ],
       ),
@@ -265,14 +270,17 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Widget _buildResultCard(SearchResult result) {
+    final isDark = context.isDarkMode;
+
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardBg,
         borderRadius: BorderRadius.circular(16),
+        border: isDark ? Border.all(color: context.borderColor) : null,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
+            color: isDark ? const Color(0x28000000) : Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 5),
           ),
@@ -291,14 +299,14 @@ class _SearchScreenState extends State<SearchScreen> {
                   width: 100,
                   height: 100,
                   decoration: BoxDecoration(
-                    color: Colors.grey.shade100,
+                    color: isDark ? context.surfaceSubtleBg : Colors.grey.shade100,
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(16),
                     child: result.imageUrl.isNotEmpty
-                        ? Image.network(result.imageUrl, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.image))
-                        : const Icon(Icons.image, color: Colors.grey, size: 30),
+                        ? Image.network(result.imageUrl, fit: BoxFit.cover, errorBuilder: (context, error, stackTrace) => Icon(Icons.image, color: context.textSecondary))
+                        : Icon(Icons.image, color: context.textSecondary, size: 30),
                   ),
                 ),
                 const SizedBox(width: 16),
@@ -312,12 +320,12 @@ class _SearchScreenState extends State<SearchScreen> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF5D3AC8).withValues(alpha: 0.1),
+                              color: const Color(0xFF5D3AC8).withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
                               result.category,
-                              style: const TextStyle(color: Color(0xFF5D3AC8), fontSize: 10, fontWeight: FontWeight.bold),
+                              style: const TextStyle(color: Color(0xFF818CF8), fontSize: 10, fontWeight: FontWeight.bold),
                             ),
                           ),
                           if (result.rating > 0)
@@ -325,7 +333,7 @@ class _SearchScreenState extends State<SearchScreen> {
                               children: [
                                 const Icon(Icons.star, color: Colors.amber, size: 14),
                                 const SizedBox(width: 4),
-                                Text(result.rating.toString(), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                Text(result.rating.toString(), style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: context.textPrimary)),
                               ],
                             ),
                         ],
@@ -333,14 +341,14 @@ class _SearchScreenState extends State<SearchScreen> {
                       const SizedBox(height: 8),
                       Text(
                         result.title,
-                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: context.textPrimary),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 4),
                       Text(
                         result.subtitle,
-                        style: const TextStyle(fontSize: 12, color: Colors.grey),
+                        style: TextStyle(fontSize: 12, color: context.textSecondary),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -356,7 +364,7 @@ class _SearchScreenState extends State<SearchScreen> {
                           else if (result.type == SearchResultType.course)
                             const Text(
                               "Free Enroll",
-                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF5D3AC8)),
+                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF818CF8)),
                             ),
                           
                           ElevatedButton(
@@ -385,34 +393,18 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   void _handleNavigation(SearchResult result) {
-    // Basic navigation logic - actual screens might need to be created or linked
-    switch (result.type) {
-      case SearchResultType.course:
-        // Navigator.push(context, MaterialPageRoute(builder: (_) => CourseDetailScreen(courseId: result.id)));
-        break;
-      case SearchResultType.product:
-        // Navigator.push(context, MaterialPageRoute(builder: (_) => ProductDetailScreen(productId: result.id)));
-        break;
-      case SearchResultType.video:
-        // Navigator.push(context, MaterialPageRoute(builder: (_) => VideoPlayerScreen(videoId: result.id)));
-        break;
-      case SearchResultType.teacher:
-        // Navigator.push(context, MaterialPageRoute(builder: (_) => TeacherProfileScreen(teacherId: result.id)));
-        break;
-      case SearchResultType.category:
-        // Navigator.push(context, MaterialPageRoute(builder: (_) => CategoryScreen(category: result.title)));
-        break;
-    }
-    
-    // For now, let's just show a snackbar since we don't have all these screens
+    // Basic navigation logic
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text("Opening ${result.title} (${result.type.name})")),
     );
   }
 
   void _showFilterMenu(BuildContext context) {
+    final isDark = context.isDarkMode;
+
     showModalBottomSheet(
       context: context,
+      backgroundColor: context.surfaceBg,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (context) {
         return Container(
@@ -421,9 +413,9 @@ class _SearchScreenState extends State<SearchScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text("Filter Results", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              Text("Filter Results", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: context.textPrimary)),
               const SizedBox(height: 20),
-              const Text("Category", style: TextStyle(fontWeight: FontWeight.bold)),
+              Text("Category", style: TextStyle(fontWeight: FontWeight.bold, color: context.textPrimary)),
               const SizedBox(height: 10),
               Wrap(
                 spacing: 10,
@@ -431,12 +423,17 @@ class _SearchScreenState extends State<SearchScreen> {
                   return ChoiceChip(
                     label: Text(cat),
                     selected: cat == "All",
+                    selectedColor: const Color(0xFF5D3AC8),
+                    backgroundColor: isDark ? context.surfaceSubtleBg : null,
+                    labelStyle: TextStyle(
+                      color: cat == "All" ? Colors.white : context.textPrimary,
+                    ),
                     onSelected: (val) {},
                   );
                 }).toList(),
               ),
               const SizedBox(height: 20),
-              const Text("Price Range", style: TextStyle(fontWeight: FontWeight.bold)),
+              Text("Price Range", style: TextStyle(fontWeight: FontWeight.bold, color: context.textPrimary)),
               RangeSlider(
                 values: const RangeValues(0, 5000),
                 min: 0,
@@ -464,3 +461,4 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 }
+

@@ -24,12 +24,23 @@ class AppCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = context.isDarkMode;
     Widget cardContent = Container(
       padding: padding ?? const EdgeInsets.all(AppSpacing.cardPadding),
       decoration: BoxDecoration(
-        color: backgroundColor ?? AppColors.surface,
+        color: backgroundColor ?? context.cardBg,
         borderRadius: borderRadius ?? AppRadius.borderXxl,
-        boxShadow: boxShadow ?? AppShadows.card,
+        border: isDark ? Border.all(color: context.borderColor, width: 1.0) : null,
+        boxShadow: boxShadow ??
+            (isDark
+                ? const [
+                    BoxShadow(
+                      color: Color(0x28000000),
+                      blurRadius: 14,
+                      offset: Offset(0, 4),
+                    ),
+                  ]
+                : AppShadows.card),
       ),
       child: child,
     );

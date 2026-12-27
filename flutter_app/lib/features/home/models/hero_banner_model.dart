@@ -139,24 +139,65 @@ class HeroBannerModel {
     return true;
   }
 
+  /// Factory to convert JSON payload from backend (`GET /api/banners`).
+  /// Supports `{ id, title, subtitle, image_url, redirect_url, target_type, target_id, order_index, is_active }`.
+  factory HeroBannerModel.fromBackendJson(Map<String, dynamic> json) {
+    final targetType = json['target_type']?.toString().trim().toLowerCase();
+    final redirectUrl = json['redirect_url']?.toString().trim();
+    final rawTargetId = (json['target_id'] ?? json['targetValue'])?.toString().trim();
+
+    String? rawAction = (json['button_action'] ?? json['clickAction'])?.toString();
+    String? resolvedTarget = rawTargetId;
+
+    if (rawAction == null || rawAction.trim().isEmpty) {
+      switch (targetType) {
+        case 'course':
+          rawAction = 'openCourse';
+          break;
+        case 'product':
+          rawAction = 'openProduct';
+          break;
+        case 'external':
+          rawAction = 'openExternalUrl';
+          if (redirectUrl != null && redirectUrl.isNotEmpty) {
+            resolvedTarget = redirectUrl;
+          }
+          break;
+        case 'home':
+        default:
+          if (redirectUrl != null && redirectUrl.isNotEmpty) {
+            rawAction = 'openExternalUrl';
+            resolvedTarget = redirectUrl;
+          } else {
+            rawAction = 'doNothing';
+          }
+          break;
+      }
+    }
+
+    final rawImage = (json['image_url'] ?? json['imagePath'] ?? '').toString().trim();
+    final safeImage = rawImage.startsWith('s3://') ? '' : rawImage;
+
+    return HeroBannerModel(
+      id: json['id']?.toString() ?? '',
+      imagePath: safeImage,
+      title: (json['heading'] ?? json['title'])?.toString(),
+      subtitle: json['subtitle']?.toString(),
+      buttonText: (json['button_text'] ?? json['buttonText'])?.toString(),
+      badge: json['badge']?.toString(),
+      clickAction: BannerClickAction.fromString(rawAction),
+      targetValue: resolvedTarget,
+      isActive: json['is_active'] ?? json['isActive'] ?? true,
+      displayOrder: (json['order_index'] as num?)?.toInt() ??
+          (json['display_order'] as num?)?.toInt() ??
+          (json['displayOrder'] as num?)?.toInt() ??
+          0,
+    );
+  }
+
   /// Factory to convert JSON/Map payload from Admin API/Firebase
   factory HeroBannerModel.fromMap(Map<String, dynamic> map) {
-    return HeroBannerModel(
-      id: map['id']?.toString() ?? '',
-      imagePath: map['imagePath']?.toString() ?? map['image']?.toString() ?? '',
-      title: map['title']?.toString(),
-      subtitle: map['subtitle']?.toString(),
-      buttonText: map['buttonText']?.toString() ?? map['ctaText']?.toString(),
-      badge: map['badge']?.toString(),
-      clickAction: BannerClickAction.fromString(map['clickAction']?.toString() ?? map['action']?.toString()),
-      targetValue: map['targetValue']?.toString() ?? map['target']?.toString(),
-      isActive: map['isActive'] as bool? ?? true,
-      displayOrder: (map['displayOrder'] as num?)?.toInt() ?? 0,
-      priority: (map['priority'] as num?)?.toInt() ?? 0,
-      autoSlideDurationSeconds: (map['autoSlideDurationSeconds'] as num?)?.toInt() ?? 5,
-      startDate: map['startDate'] != null ? DateTime.tryParse(map['startDate'].toString()) : null,
-      endDate: map['endDate'] != null ? DateTime.tryParse(map['endDate'].toString()) : null,
-    );
+    return HeroBannerModel.fromBackendJson(map);
   }
 
   /// Converts Model to Map for Admin Panel publishing

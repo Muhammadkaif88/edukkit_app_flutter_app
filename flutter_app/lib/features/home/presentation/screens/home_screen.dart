@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/core.dart';
-import '../../../../shared/widgets/widgets.dart';
 import '../widgets/widgets.dart';
+
 
 /// Modular, Production-Ready Edukkit HomeScreen
 /// Composed strictly from independent, reusable feature widgets.
@@ -56,9 +56,8 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.scaffoldBg,
       extendBody: true,
-      drawer: const AppDrawer(activeRoute: '/home'),
       body: Stack(
         children: [
           ResponsiveLayout(
@@ -109,6 +108,15 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: AppSpacing.vGapSm,
                     ),
 
+                    // 5.5 Free DIY Kit Videos Section
+                    const SliverToBoxAdapter(
+                      child: DiyKitVideosSection(),
+                    ),
+
+                    const SliverToBoxAdapter(
+                      child: AppSpacing.vGapSm,
+                    ),
+
                     // 6. Weekly Challenge / Community Events
                     const SliverToBoxAdapter(
                       child: WeeklyChallenge(),
@@ -135,10 +143,11 @@ class _HomeScreenState extends State<HomeScreen> {
             },
           ),
 
-          // 8. Edukkit AI Floating Assistant Mascot (Hidden at top initial screen view, appears when scrolled down)
-          AiFloatingMascot(
-            isHidden: !_isScrolledDown,
-          ),
+          // 8. Edukkit AI Floating Assistant Mascot (Hidden when AI assistant is disabled)
+          if (AppConfig.showAiAssistant)
+            AiFloatingMascot(
+              isHidden: !_isScrolledDown,
+            ),
         ],
       ),
     );

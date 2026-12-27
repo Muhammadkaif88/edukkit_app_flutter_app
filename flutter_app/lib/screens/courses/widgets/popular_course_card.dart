@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../../core/core.dart';
 import '../../../models/course_model.dart';
 
 class PopularCourseCard extends StatelessWidget {
@@ -19,21 +20,22 @@ class PopularCourseCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final badgeColor = Color(course.badgeColorHex ?? 0xFF10B981);
+    final isDark = context.isDarkMode;
 
     return Container(
       width: width ?? 228,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.cardBg,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
-          color: const Color(0xFFF1F5F9),
+          color: context.borderColor,
           width: 1.2,
         ),
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
-            color: Color(0x0A000000),
+            color: isDark ? const Color(0x28000000) : const Color(0x0A000000),
             blurRadius: 16,
-            offset: Offset(0, 6),
+            offset: const Offset(0, 6),
           ),
         ],
       ),
@@ -56,20 +58,28 @@ class PopularCourseCard extends StatelessWidget {
                       height: 125,
                       width: double.infinity,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
+                        color: context.surfaceSubtleBg,
                         borderRadius: BorderRadius.circular(16),
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(16),
-                        child: course.assetPath != null &&
-                                course.assetPath!.isNotEmpty
-                            ? Image.asset(
-                                course.assetPath!,
+                        child: (course.thumbnailUrl.startsWith('http://') ||
+                                course.thumbnailUrl.startsWith('https://'))
+                            ? Image.network(
+                                course.thumbnailUrl,
                                 fit: BoxFit.cover,
                                 errorBuilder: (context, error, stackTrace) =>
                                     _buildFallbackImage(),
                               )
-                            : _buildFallbackImage(),
+                            : (course.assetPath != null &&
+                                    course.assetPath!.isNotEmpty
+                                ? Image.asset(
+                                    course.assetPath!,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (context, error, stackTrace) =>
+                                        _buildFallbackImage(),
+                                  )
+                                : _buildFallbackImage()),
                       ),
                     ),
 
@@ -115,7 +125,7 @@ class PopularCourseCard extends StatelessWidget {
                         child: Container(
                           padding: const EdgeInsets.all(6),
                           decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.9),
+                            color: isDark ? const Color(0xCC1E293B) : Colors.white.withValues(alpha: 0.9),
                             shape: BoxShape.circle,
                             boxShadow: const [
                               BoxShadow(
@@ -132,7 +142,7 @@ class PopularCourseCard extends StatelessWidget {
                             size: 16,
                             color: course.isBookmarked
                                 ? const Color(0xFF4F46E5)
-                                : const Color(0xFF64748B),
+                                : context.textSecondary,
                           ),
                         ),
                       ),
@@ -149,7 +159,7 @@ class PopularCourseCard extends StatelessWidget {
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
-                    color: const Color(0xFF0F172A),
+                    color: context.textPrimary,
                     height: 1.25,
                   ),
                 ),
@@ -163,7 +173,7 @@ class PopularCourseCard extends StatelessWidget {
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w500,
-                    color: const Color(0xFF64748B),
+                    color: context.textSecondary,
                     height: 1.35,
                   ),
                 ),
@@ -183,14 +193,14 @@ class PopularCourseCard extends StatelessWidget {
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: const Color(0xFF1E293B),
+                        color: context.textPrimary,
                       ),
                     ),
                     const SizedBox(width: 8),
-                    const Icon(
+                    Icon(
                       Icons.play_circle_outline_rounded,
                       size: 14,
-                      color: Color(0xFF94A3B8),
+                      color: context.textSecondary,
                     ),
                     const SizedBox(width: 3),
                     Text(
@@ -198,7 +208,7 @@ class PopularCourseCard extends StatelessWidget {
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
-                        color: const Color(0xFF64748B),
+                        color: context.textSecondary,
                       ),
                     ),
                   ],
@@ -217,7 +227,7 @@ class PopularCourseCard extends StatelessWidget {
                         fontWeight: FontWeight.w800,
                         color: (course.priceText == 'Free' || course.price == 0)
                             ? const Color(0xFF10B981) // Green for Free
-                            : const Color(0xFF0F172A), // Dark navy for price
+                            : context.textPrimary,
                       ),
                     ),
                   ],

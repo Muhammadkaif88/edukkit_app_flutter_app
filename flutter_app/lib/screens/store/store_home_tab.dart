@@ -1,445 +1,675 @@
 import 'package:flutter/material.dart';
-import 'dart:async';
+import 'package:google_fonts/google_fonts.dart';
+import '../../../core/core.dart';
+import '../../../features/home/models/hero_banner_model.dart';
+import 'models/store_models.dart';
+import 'controllers/store_controller.dart';
+import 'widgets/store_search_bar.dart';
+import 'widgets/store_hero_banner.dart';
+import 'widgets/store_product_card.dart';
+import 'widgets/store_benefits_strip.dart';
+import 'store_category_products_screen.dart';
+import 'store_diy_kits_screen.dart';
 
-// ── Shared Product Catalog ──────────────────────────────────────────
-const List<Map<String, dynamic>> kProducts = [
-  {'id': 1, 'name': 'Arduino Uno R3', 'price': 450.0, 'category': 'Electronics', 'icon': Icons.developer_board, 'color': 0xFF4A40DF, 'rating': 4.8, 'reviews': 124, 'tag': 'Best Seller'},
-  {'id': 2, 'name': 'HC-SR04 Ultrasonic Sensor', 'price': 80.0, 'category': 'Sensors', 'icon': Icons.sensors, 'color': 0xFF00695C, 'rating': 4.5, 'reviews': 89, 'tag': 'Popular'},
-  {'id': 3, 'name': 'SG90 Micro Servo Motor', 'price': 120.0, 'category': 'Motors', 'icon': Icons.electric_bolt, 'color': 0xFFE65100, 'rating': 4.7, 'reviews': 67, 'tag': null},
-  {'id': 4, 'name': 'L298N Motor Driver', 'price': 150.0, 'category': 'Electronics', 'icon': Icons.memory, 'color': 0xFF6A1B9A, 'rating': 4.6, 'reviews': 45, 'tag': null},
-  {'id': 5, 'name': 'ESP32 Wi-Fi Module', 'price': 380.0, 'category': 'Electronics', 'icon': Icons.wifi, 'color': 0xFF0277BD, 'rating': 4.9, 'reviews': 203, 'tag': 'New'},
-  {'id': 6, 'name': 'Robotics Starter Kit', 'price': 1299.0, 'category': 'Kits', 'icon': Icons.precision_manufacturing_outlined, 'color': 0xFFC62828, 'rating': 4.8, 'reviews': 156, 'tag': 'Bundle'},
-  {'id': 7, 'name': 'DHT11 Temperature Sensor', 'price': 60.0, 'category': 'Sensors', 'icon': Icons.thermostat, 'color': 0xFF2E7D32, 'rating': 4.4, 'reviews': 92, 'tag': null},
-  {'id': 8, 'name': 'IoT Smart Home Kit', 'price': 1850.0, 'category': 'Kits', 'icon': Icons.home_outlined, 'color': 0xFF37474F, 'rating': 4.9, 'reviews': 78, 'tag': 'New'},
-];
+/// Store Home Tab Screen matching the "Edukkit — Learn + Build + Buy" specification
+/// Balanced physical robotics & electronics marketplace layout:
+/// 1. Header -> 2. Search -> 3. Banner -> 4. Compact Categories -> 5. Best Sellers ->
+/// 6. New Arrivals -> 7. DIY Kits -> 8. School Projects -> 9. Courses -> 10. Recommended -> 11. Benefits
+class StoreHomeTab extends StatelessWidget {
+  final VoidCallback? onBackToMainApp;
+  final ValueChanged<int>? onSwitchTab;
 
-class StoreHomeTab extends StatefulWidget {
-  final void Function(Map<String, dynamic>) onAddToCart;
-  const StoreHomeTab({super.key, required this.onAddToCart});
-
-  @override
-  State<StoreHomeTab> createState() => _StoreHomeTabState();
-}
-
-class _StoreHomeTabState extends State<StoreHomeTab> {
-  final PageController _bannerCtrl = PageController();
-  int _bannerIndex = 0;
-  Timer? _bannerTimer;
-  String _searchQuery = '';
-  String _selectedCategory = 'All';
-
-  final List<Map<String, dynamic>> _banners = [
-    {'title': 'Robotics Starter Kit', 'sub': 'Everything to begin your robotics journey', 'discount': '20% OFF', 'color1': 0xFF4A40DF, 'color2': 0xFF3B30C8, 'icon': Icons.precision_manufacturing_outlined},
-    {'title': 'IoT Smart Home Kit', 'sub': 'Build your first smart home today', 'discount': '15% OFF', 'color1': 0xFF00695C, 'color2': 0xFF004D40, 'icon': Icons.home_outlined},
-    {'title': 'ESP32 Wi-Fi Module', 'sub': 'Connect anything to the internet', 'discount': 'New Arrival', 'color1': 0xFF0277BD, 'color2': 0xFF01579B, 'icon': Icons.wifi},
-    {'title': 'Arduino Mega Bundle', 'sub': 'Pro-level components at student prices', 'discount': '25% OFF', 'color1': 0xFFE65100, 'color2': 0xFFBF360C, 'icon': Icons.developer_board},
-  ];
-
-  final List<String> _categories = ['All', 'Electronics', 'Sensors', 'Motors', 'Kits'];
-
-  @override
-  void initState() {
-    super.initState();
-    _bannerTimer = Timer.periodic(const Duration(seconds: 3), (_) {
-      if (_bannerCtrl.hasClients) {
-        _bannerIndex = (_bannerIndex + 1) % _banners.length;
-        _bannerCtrl.animateToPage(_bannerIndex,
-            duration: const Duration(milliseconds: 600),
-            curve: Curves.easeInOut);
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _bannerTimer?.cancel();
-    _bannerCtrl.dispose();
-    super.dispose();
-  }
-
-  List<Map<String, dynamic>> get _filtered => kProducts.where((p) {
-        final matchCat = _selectedCategory == 'All' || p['category'] == _selectedCategory;
-        final matchSearch = _searchQuery.isEmpty || (p['name'] as String).toLowerCase().contains(_searchQuery.toLowerCase());
-        return matchCat && matchSearch;
-      }).toList();
+  const StoreHomeTab({
+    super.key,
+    this.onBackToMainApp,
+    this.onSwitchTab,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      body: CustomScrollView(
-        slivers: [
-          // ── App Bar ─────────────────────────────────────────────
-          SliverAppBar(
-            floating: true,
-            backgroundColor: const Color(0xFF1976FF),
-            elevation: 0,
-            automaticallyImplyLeading: false,
-            leading: IconButton(
-              icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white),
-              onPressed: () => Navigator.of(context, rootNavigator: true).pop(),
-            ),
-            title: Row(
-              children: [
-                const Text('E', style: TextStyle(color: Colors.amber, fontWeight: FontWeight.w900, fontSize: 24)),
-                const Text('dukkit', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 20)),
-                const SizedBox(width: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: const Text('STORE', style: TextStyle(color: Colors.white70, fontSize: 10, letterSpacing: 1.5, fontWeight: FontWeight.bold)),
-                ),
-              ],
-            ),
-            actions: [
-              IconButton(icon: const Icon(Icons.notifications_outlined, color: Colors.white), onPressed: () {}),
-              const SizedBox(width: 4),
-            ],
-          ),
+    return ListenableBuilder(
+      listenable: StoreController.instance,
+      builder: (context, _) {
+        final products = StoreController.instance.products;
+        // Primary physical shopping categories (no courses in the first category row)
+        final activeCategories = StoreController.instance.activeCategories
+            .where((c) => c.id != 'courses')
+            .toList();
 
-          // ── Search ───────────────────────────────────────────────
-          SliverToBoxAdapter(
-            child: Container(
-              color: const Color(0xFF1976FF),
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-              child: TextField(
-                onChanged: (v) => setState(() => _searchQuery = v),
-                decoration: InputDecoration(
-                  hintText: 'Search products, kits, sensors...',
-                  hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 14),
-                  prefixIcon: const Icon(Icons.search, color: Colors.grey),
-                  filled: true,
-                  fillColor: Colors.white,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: BorderSide.none,
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                ),
-              ),
-            ),
-          ),
+        // 1. Filter section datasets (Strictly physical electronics products)
+        final bestSellers = products
+            .where((p) =>
+                p.categoryId != 'courses' &&
+                (p.isBestSeller ||
+                    p.id == 'prod_b1' ||
+                    p.id == 'prod_iot1' ||
+                    p.id == 'prod_s1' ||
+                    p.id == 'prod_m1' ||
+                    p.id == 'prod_m2' ||
+                    p.id == 'prod_mod1'))
+            .toList();
 
-          // ── Banner Slider ────────────────────────────────────────
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
-              child: Column(
-                children: [
-                  SizedBox(
-                    height: 195,
-                    child: PageView.builder(
-                      controller: _bannerCtrl,
-                      onPageChanged: (i) => setState(() => _bannerIndex = i),
-                      itemCount: _banners.length,
-                      itemBuilder: (_, i) => _buildBanner(_banners[i]),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  // Dots indicator
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: List.generate(_banners.length, (i) => AnimatedContainer(
-                      duration: const Duration(milliseconds: 300),
-                      margin: const EdgeInsets.symmetric(horizontal: 3),
-                      width: _bannerIndex == i ? 20 : 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        color: _bannerIndex == i ? const Color(0xFF4A40DF) : Colors.grey.shade300,
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                    )),
-                  ),
-                ],
-              ),
-            ),
-          ),
+        final devBoards = products
+            .where((p) => p.categoryId == 'boards' || p.categoryId == 'iot_smart')
+            .toList();
 
-          // ── Category Pills ───────────────────────────────────────
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 20, 0, 8),
+        final sensorsAndModules = products
+            .where((p) => p.categoryId == 'sensors' || p.categoryId == 'modules')
+            .toList();
+
+        final roboticsAndMotors = products
+            .where((p) =>
+                p.categoryId == 'robotics' ||
+                p.categoryId == 'motors_drivers' ||
+                p.id == 'prod_rob1' ||
+                p.id == 'prod_m1' ||
+                p.id == 'prod_m2' ||
+                p.id == 'prod_m3')
+            .toList();
+
+        final diyKitsProducts = products
+            .where((p) => p.categoryId == 'diy_kits' || p.isDIYKit)
+            .toList();
+
+        final schoolProjectsProducts =
+            products.where((p) => p.categoryId == 'school_projects').toList();
+
+        final newArrivals = products
+            .where((p) => p.isNewArrival && p.categoryId != 'courses')
+            .toList();
+
+        final recommendedProducts = products
+            .where((p) =>
+                p.categoryId != 'courses' &&
+                (p.isFeatured || p.rating >= 4.8) &&
+                !p.isBestSeller)
+            .toList();
+
+        return Scaffold(
+          backgroundColor: context.scaffoldBg,
+          body: SafeArea(
+            bottom: false,
+            child: SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 110),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Categories', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(0xFF2D2D2D))),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    height: 36,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: _categories.length,
-                      separatorBuilder: (context, index) => const SizedBox(width: 8),
-                      itemBuilder: (_, i) {
-                        final active = _selectedCategory == _categories[i];
-                        return GestureDetector(
-                          onTap: () => setState(() => _selectedCategory = _categories[i]),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 200),
-                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: active ? const Color(0xFF4A40DF) : Colors.white,
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: active ? const Color(0xFF4A40DF) : Colors.grey.shade300),
+                  // ── 1. Store Header ─────────────────────────────────────────
+                  _buildTopHeader(context),
+
+                  const SizedBox(height: 14),
+
+                  // ── 2. Search Bar ───────────────────────────────────────────
+                  const StoreSearchBar(),
+
+                  const SizedBox(height: 16),
+
+                  // ── 3. Promotional Product Banner ───────────────────────────
+                  StoreHeroBanner(
+                    onBannerTap: (banner) {
+                      if (banner.targetValue == 'diy_kits' ||
+                          banner.clickAction == BannerClickAction.openCustomScreen) {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const StoreDiyKitsScreen(),
+                          ),
+                        );
+                      } else if (banner.targetValue != null &&
+                          banner.targetValue!.isNotEmpty) {
+                        final matchedCat = activeCategories.firstWhere(
+                          (cat) =>
+                              cat.id == banner.targetValue ||
+                              cat.name.toLowerCase() ==
+                                  banner.targetValue!.toLowerCase(),
+                          orElse: () => activeCategories.isNotEmpty
+                              ? activeCategories.first
+                              : const StoreCategory(
+                                  id: 'all',
+                                  name: 'Products',
+                                  icon: Icons.store_rounded,
+                                  color: Color(0xFF5D3AC8),
+                                  bgColor: Color(0xFFEEF2FF),
+                                  productCount: 0,
+                                ),
+                        );
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => StoreCategoryProductsScreen(
+                              category: matchedCat,
                             ),
-                            child: Text(
-                              _categories[i],
-                              style: TextStyle(
-                                color: active ? Colors.white : Colors.grey.shade700,
-                                fontWeight: active ? FontWeight.bold : FontWeight.normal,
-                                fontSize: 13,
-                              ),
+                          ),
+                        );
+                      } else if (activeCategories.isNotEmpty) {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => StoreCategoryProductsScreen(
+                              category: activeCategories.first,
+                            ),
+                          ),
+                        );
+                      }
+                    },
+                  ),
+
+                  const SizedBox(height: 18),
+
+                  // ── 4. Shop by Category (Compact Single-Row Horizontal Scroller) ──
+                  if (activeCategories.isNotEmpty) ...[
+                    _buildSectionHeader(
+                      context: context,
+                      title: 'Shop by Category',
+                      subtitle: 'Boards • Sensors • Robotics • Electronics',
+                      onViewAll: () =>
+                          onSwitchTab?.call(1), // Switch to Categories tab
+                    ),
+                    const SizedBox(height: 12),
+                    _buildCompactCategoryShortcuts(context, activeCategories),
+                    const SizedBox(height: 22),
+                  ],
+
+                  // ── 5. Best Sellers 🔥 (Physical Electronics Only) ──────────
+                  if (bestSellers.isNotEmpty) ...[
+                    _buildSectionHeader(
+                      context: context,
+                      title: 'Best Sellers 🔥',
+                      subtitle: 'Most popular boards, sensors & electronics',
+                      onViewAll: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => StoreCategoryProductsScreen(
+                              title: 'Best Sellers',
+                              initialProducts: bestSellers,
                             ),
                           ),
                         );
                       },
                     ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          // ── Section Header ───────────────────────────────────────
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    _searchQuery.isEmpty ? 'Latest Products' : 'Search Results',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(0xFF2D2D2D)),
-                  ),
-                  Text('${_filtered.length} items', style: TextStyle(color: Colors.grey.shade500, fontSize: 13)),
-                ],
-              ),
-            ),
-          ),
-
-          // ── Product Grid ─────────────────────────────────────────
-          _filtered.isEmpty
-              ? SliverToBoxAdapter(child: _buildEmpty())
-              : SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  sliver: SliverGrid(
-                    delegate: SliverChildBuilderDelegate(
-                      (ctx, i) => _buildProductCard(_filtered[i]),
-                      childCount: _filtered.length,
-                    ),
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      crossAxisSpacing: 12,
-                      mainAxisSpacing: 12,
-                      childAspectRatio: 0.72,
-                    ),
-                  ),
-                ),
-
-          const SliverToBoxAdapter(child: SizedBox(height: 24)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBanner(Map<String, dynamic> b) {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 2),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        gradient: LinearGradient(
-          colors: [Color(b['color1'] as int), Color(b['color2'] as int)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-      child: Stack(
-        children: [
-          Positioned(
-            right: -20,
-            top: -20,
-            child: Container(
-              width: 140,
-              height: 140,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.08),
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-          Positioned(
-            left: -30,
-            bottom: -30,
-            child: Container(
-              width: 100,
-              height: 100,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.06),
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.25),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(b['discount'] as String,
-                            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(b['title'] as String,
-                          style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 6),
-                      Text(b['sub'] as String,
-                          style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 12),
-                          maxLines: 2),
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: const Text('Shop Now',
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF4A40DF))),
-                      ),
-                    ],
-                  ),
-                ),
-                Icon(b['icon'] as IconData, color: Colors.white.withValues(alpha: 0.3), size: 80),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildProductCard(Map<String, dynamic> product) {
-    final color = Color(product['color'] as int);
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-      borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 12, offset: const Offset(0, 4)),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Product image area
-          Expanded(
-            child: Stack(
-              children: [
-                Container(
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-                    color: color.withValues(alpha: 0.1),
-                  ),
-                  child: Icon(product['icon'] as IconData, color: color, size: 56),
-                ),
-                if (product['tag'] != null)
-                  Positioned(
-                    top: 8,
-                    left: 8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: color,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(product['tag'] as String,
-                          style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold)),
-                    ),
-                  ),
-                Positioned(
-                  top: 6,
-                  right: 6,
-                  child: GestureDetector(
-                    onTap: () {},
-                    child: Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, boxShadow: [
-                        BoxShadow(color: Colors.black.withValues(alpha: 0.1), blurRadius: 4)
-                      ]),
-                      child: const Icon(Icons.favorite_border, size: 14, color: Colors.grey),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // Product info
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(product['name'] as String,
-                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: Color(0xFF2D2D2D)),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    const Icon(Icons.star_rounded, color: Colors.amber, size: 13),
-                    const SizedBox(width: 2),
-                    Text('${product['rating']}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                    Text(' (${product['reviews']})', style: TextStyle(fontSize: 10, color: Colors.grey.shade400)),
+                    const SizedBox(height: 12),
+                    _buildHorizontalProductList(bestSellers),
+                    const SizedBox(height: 24),
                   ],
-                ),
-                const SizedBox(height: 6),
-                Text('₹${(product['price'] as double).toStringAsFixed(0)}',
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF4A40DF))),
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: () => widget.onAddToCart(product),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF1976FF),
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                      elevation: 0,
+
+                  // ── 6. Development Boards ───────────────────────────────────
+                  if (devBoards.isNotEmpty) ...[
+                    _buildSectionHeader(
+                      context: context,
+                      title: 'Development Boards 🧠',
+                      subtitle: 'Build your next project with the right board',
+                      onViewAll: () {
+                        final cat = activeCategories.firstWhere(
+                          (c) => c.id == 'boards',
+                          orElse: () => activeCategories.first,
+                        );
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => StoreCategoryProductsScreen(
+                              category: cat,
+                              initialProducts: devBoards,
+                            ),
+                          ),
+                        );
+                      },
                     ),
-                    child: const Text('Add to Cart', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
-                  ),
-                ),
-              ],
+                    const SizedBox(height: 12),
+                    _buildHorizontalProductList(devBoards),
+                    const SizedBox(height: 24),
+                  ],
+
+                  // ── 7. Sensors & Modules ────────────────────────────────────
+                  if (sensorsAndModules.isNotEmpty) ...[
+                    _buildSectionHeader(
+                      context: context,
+                      title: 'Sensors & Modules 📟',
+                      subtitle: 'Everything you need to sense, measure and control',
+                      onViewAll: () {
+                        final cat = activeCategories.firstWhere(
+                          (c) => c.id == 'sensors',
+                          orElse: () => activeCategories.first,
+                        );
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => StoreCategoryProductsScreen(
+                              category: cat,
+                              initialProducts: sensorsAndModules,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    _buildHorizontalProductList(sensorsAndModules),
+                    const SizedBox(height: 24),
+                  ],
+
+                  // ── 8. Robotics & Motors ────────────────────────────────────
+                  if (roboticsAndMotors.isNotEmpty) ...[
+                    _buildSectionHeader(
+                      context: context,
+                      title: 'Robotics & Motors 🤖',
+                      subtitle: 'High-torque motors, servos, drivers & robot parts',
+                      onViewAll: () {
+                        final cat = activeCategories.firstWhere(
+                          (c) => c.id == 'robotics',
+                          orElse: () => activeCategories.first,
+                        );
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => StoreCategoryProductsScreen(
+                              category: cat,
+                              initialProducts: roboticsAndMotors,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    _buildHorizontalProductList(roboticsAndMotors),
+                    const SizedBox(height: 24),
+                  ],
+
+                  // ── 9. Popular DIY Kits 🚀 ─────────────────────────────────
+                  if (diyKitsProducts.isNotEmpty) ...[
+                    _buildSectionHeader(
+                      context: context,
+                      title: 'Popular DIY Kits 🚀',
+                      subtitle: 'Complete all-in-one hardware project kits',
+                      onViewAll: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const StoreDiyKitsScreen(),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    _buildHorizontalProductList(diyKitsProducts),
+                    const SizedBox(height: 24),
+                  ],
+
+                  // ── 10. School Project Kits 🏫 ──────────────────────────────
+                  if (schoolProjectsProducts.isNotEmpty) ...[
+                    _buildSectionHeader(
+                      context: context,
+                      title: 'School Project Kits 🏫',
+                      subtitle: 'Science fair, school models & beginner STEM kits',
+                      onViewAll: () {
+                        final cat = activeCategories.firstWhere(
+                          (c) => c.id == 'school_projects',
+                          orElse: () => activeCategories.first,
+                        );
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => StoreCategoryProductsScreen(
+                              category: cat,
+                              initialProducts: schoolProjectsProducts,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    _buildHorizontalProductList(schoolProjectsProducts),
+                    const SizedBox(height: 24),
+                  ],
+
+                  // ── 11. New Arrivals ✨ ─────────────────────────────────────
+                  if (newArrivals.isNotEmpty) ...[
+                    _buildSectionHeader(
+                      context: context,
+                      title: 'New Arrivals ✨',
+                      subtitle: 'Latest tech hardware & components',
+                      onViewAll: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => StoreCategoryProductsScreen(
+                              title: 'New Arrivals',
+                              initialProducts: newArrivals,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    _buildHorizontalProductList(newArrivals),
+                    const SizedBox(height: 24),
+                  ],
+
+                  // ── 12. Recommended for You ⭐ ──────────────────────────────
+                  if (recommendedProducts.isNotEmpty) ...[
+                    _buildSectionHeader(
+                      context: context,
+                      title: 'Recommended for You ⭐',
+                      subtitle: 'Top-rated maker picks',
+                      onViewAll: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => StoreCategoryProductsScreen(
+                              title: 'Recommended Products',
+                              initialProducts: recommendedProducts,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    _buildHorizontalProductList(recommendedProducts),
+                    const SizedBox(height: 24),
+                  ],
+
+                  // ── 13. Trust & Benefits Strip ──────────────────────────────
+                  const StoreBenefitsStrip(),
+                  const SizedBox(height: 16),
+                ],
+              ),
             ),
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
-  Widget _buildEmpty() => Padding(
-        padding: const EdgeInsets.all(48),
-        child: Center(
+  /// Top Store Header with Exit Back arrow, Title & Action Icons
+  Widget _buildTopHeader(BuildContext context) {
+    return ListenableBuilder(
+      listenable: StoreController.instance,
+      builder: (context, _) {
+        final cartCount = StoreController.instance.cartCount;
+
+        return Row(
+          children: [
+            // Exit Store Back Button
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: onBackToMainApp ?? () => Navigator.maybePop(context),
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: context.circularButtonBg,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: context.borderColor),
+                  ),
+                  child: Icon(
+                    Icons.arrow_back_ios_new_rounded,
+                    size: 18,
+                    color: context.buttonIconColor,
+                  ),
+                ),
+              ),
+            ),
+
+            const SizedBox(width: 12),
+
+            // Store Brand & Subtitle
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  RichText(
+                    text: TextSpan(
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w900,
+                        color: context.textPrimary,
+                        letterSpacing: -0.5,
+                      ),
+                      children: const [
+                        TextSpan(text: 'Edukkit '),
+                        TextSpan(
+                          text: 'Store',
+                          style: TextStyle(color: Color(0xFF5B50EC)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Learn • Build • Buy Tech',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: context.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // Notification Bell
+            IconButton(
+              icon: Icon(
+                Icons.notifications_none_rounded,
+                color: context.buttonIconColor,
+                size: 24,
+              ),
+              onPressed: () {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'No new store notifications right now.',
+                      style: GoogleFonts.plusJakartaSans(),
+                    ),
+                    behavior: SnackBarBehavior.floating,
+                    backgroundColor: const Color(0xFF5B50EC),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                );
+              },
+            ),
+
+            // Cart with Badge
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                IconButton(
+                  icon: Icon(
+                    Icons.shopping_cart_outlined,
+                    color: context.buttonIconColor,
+                    size: 24,
+                  ),
+                  onPressed: () => onSwitchTab?.call(2), // Switch to Cart tab
+                ),
+                if (cartCount > 0)
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: const BoxDecoration(
+                        color: Color(0xFF5B50EC),
+                        shape: BoxShape.circle,
+                      ),
+                      constraints: const BoxConstraints(
+                        minWidth: 18,
+                        minHeight: 18,
+                      ),
+                      child: Center(
+                        child: Text(
+                          cartCount > 99 ? '99+' : '$cartCount',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                            height: 1.0,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// Reusable Section Header with Title and "View All >"
+  Widget _buildSectionHeader({
+    required BuildContext context,
+    required String title,
+    String? subtitle,
+    required VoidCallback onViewAll,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Expanded(
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.search_off_rounded, size: 64, color: Colors.grey.shade300),
-              const SizedBox(height: 12),
-              const Text('No products found', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey)),
+              Text(
+                title,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  color: context.textPrimary,
+                  letterSpacing: -0.3,
+                ),
+              ),
+              if (subtitle != null) ...[
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: context.textSecondary,
+                  ),
+                ),
+              ],
             ],
           ),
         ),
-      );
+        InkWell(
+          onTap: onViewAll,
+          borderRadius: BorderRadius.circular(6),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'View All',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: const Color(0xFF5B50EC),
+                  ),
+                ),
+                const SizedBox(width: 2),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 16,
+                  color: Color(0xFF5B50EC),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Compact Horizontal Category Scroller
+  /// Short vertical height (~80dp), seamless horizontal scrolling across all 13 categories
+  Widget _buildCompactCategoryShortcuts(
+      BuildContext context, List<StoreCategory> categories) {
+    final isDark = context.isDarkMode;
+
+    return SizedBox(
+      height: 82,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        itemCount: categories.length,
+        separatorBuilder: (context, index) => const SizedBox(width: 14),
+        itemBuilder: (context, index) {
+          final cat = categories[index];
+          return InkWell(
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => StoreCategoryProductsScreen(category: cat),
+                ),
+              );
+            },
+            borderRadius: BorderRadius.circular(16),
+            child: SizedBox(
+              width: 64,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 52,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      color: isDark ? context.surfaceSubtleBg : cat.bgColor,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: isDark ? context.borderColor : cat.color.withValues(alpha: 0.18),
+                        width: 1.0,
+                      ),
+                    ),
+                    child: Icon(
+                      cat.icon,
+                      color: cat.color,
+                      size: 24,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    cat.name,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF0F172A),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  /// Horizontal Product Card Carousel
+  Widget _buildHorizontalProductList(List<StoreProduct> products) {
+    return SizedBox(
+      height: 280,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        itemCount: products.length,
+        separatorBuilder: (context, index) => const SizedBox(width: 12),
+        itemBuilder: (context, index) {
+          return StoreProductCard(
+            product: products[index],
+            width: 164,
+          );
+        },
+      ),
+    );
+  }
 }

@@ -1,3 +1,5 @@
+import 'lesson_model.dart';
+
 class CourseModel {
   final String id;
   final String title;
@@ -21,6 +23,7 @@ class CourseModel {
   final String? badgeText;
   final int? badgeColorHex;
   final bool isBookmarked;
+  final List<LessonModel>? lessons;
 
   CourseModel({
     required this.id,
@@ -35,7 +38,7 @@ class CourseModel {
     required this.category,
     this.level = 'Beginner',
     this.rating = 4.8,
-    this.lessonsCount = 20,
+    this.lessonsCount = 9,
     this.isFreePreview = false,
     this.isKitIncluded = false,
     this.isNew = false,
@@ -45,6 +48,7 @@ class CourseModel {
     this.badgeText,
     this.badgeColorHex,
     this.isBookmarked = false,
+    this.lessons,
   });
 
   CourseModel copyWith({
@@ -70,6 +74,7 @@ class CourseModel {
     String? badgeText,
     int? badgeColorHex,
     bool? isBookmarked,
+    List<LessonModel>? lessons,
   }) {
     return CourseModel(
       id: id ?? this.id,
@@ -94,25 +99,42 @@ class CourseModel {
       badgeText: badgeText ?? this.badgeText,
       badgeColorHex: badgeColorHex ?? this.badgeColorHex,
       isBookmarked: isBookmarked ?? this.isBookmarked,
+      lessons: lessons ?? this.lessons,
     );
   }
 
   factory CourseModel.fromJson(Map<String, dynamic> json) {
+    List<LessonModel>? parsedLessons;
+    if (json['lessons'] != null && json['lessons'] is List) {
+      parsedLessons = (json['lessons'] as List)
+          .map((l) => LessonModel.fromJson(l as Map<String, dynamic>))
+          .toList();
+    }
+
+    final rawThumb = (json['thumbnail'] ?? json['thumbnail_url'] ?? '').toString().trim();
+    final safeThumb = rawThumb.startsWith('s3://') ? '' : rawThumb;
+    final priceVal = (json['price'] as num?)?.toDouble() ?? 0.0;
+    final isFreeVal = json['is_free'] == true ||
+        json['is_free_preview'] == true ||
+        priceVal <= 0.0;
+
     return CourseModel(
-      id: json['id'] ?? '',
-      title: json['title'] ?? '',
-      description: json['description'] ?? '',
-      shortDescription: json['short_description'] ?? json['description'] ?? '',
-      instructor: json['instructor'] ?? 'Edukkit Team',
-      price: (json['price'] as num?)?.toDouble() ?? 0.0,
-      priceText: json['price_text'] ?? '',
-      thumbnailUrl: json['thumbnail_url'] ?? '',
-      assetPath: json['asset_path'],
-      category: json['category'] ?? 'General',
-      level: json['level'] ?? 'Beginner',
+      id: json['id']?.toString() ?? '',
+      title: (json['title'] ?? '').toString(),
+      description: (json['description'] ?? '').toString(),
+      shortDescription: (json['short_description'] ?? json['description'] ?? '').toString(),
+      instructor: (json['instructor'] ?? 'Edukkit Team').toString(),
+      price: priceVal,
+      priceText: json['price_text']?.toString() ??
+          (isFreeVal ? 'FREE' : '₹${priceVal.toInt()}'),
+      thumbnailUrl: safeThumb,
+      assetPath: json['asset_path']?.toString(),
+      category: (json['category'] ?? 'General').toString(),
+      level: (json['level'] ?? 'Beginner').toString(),
       rating: (json['rating'] as num?)?.toDouble() ?? 4.8,
-      lessonsCount: (json['lessons_count'] as num?)?.toInt() ?? 20,
-      isFreePreview: json['is_free_preview'] ?? false,
+      lessonsCount: (json['lessons_count'] as num?)?.toInt() ??
+          (parsedLessons != null ? parsedLessons.length : 0),
+      isFreePreview: isFreeVal,
       isKitIncluded: json['is_kit_included'] ?? false,
       isNew: json['is_new'] ?? false,
       isPopular: json['is_popular'] ?? false,
@@ -121,7 +143,7 @@ class CourseModel {
       badgeText: json['badge_text'],
       badgeColorHex: json['badge_color_hex'],
       isBookmarked: json['is_bookmarked'] ?? false,
+      lessons: parsedLessons,
     );
   }
 }
-

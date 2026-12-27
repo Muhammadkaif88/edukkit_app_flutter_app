@@ -157,7 +157,7 @@ class ProgressCard extends StatelessWidget {
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 16.5,
                               fontWeight: FontWeight.w800,
-                              color: const Color(0xFF0F172A),
+                              color: context.textPrimary,
                               letterSpacing: -0.3,
                             ),
                             maxLines: 1,
@@ -170,7 +170,7 @@ class ProgressCard extends StatelessWidget {
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w500,
-                              color: const Color(0xFF64748B),
+                              color: context.textSecondary,
                               height: 1.2,
                             ),
                             maxLines: 1,
@@ -183,7 +183,7 @@ class ProgressCard extends StatelessWidget {
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w500,
-                              color: const Color(0xFF64748B),
+                              color: context.textSecondary,
                               height: 1.2,
                             ),
                             maxLines: 1,
@@ -208,42 +208,50 @@ class ProgressCard extends StatelessWidget {
                         spacing: 5.0,
                         runSpacing: 5.0,
                         children: [
-                          _buildMicroFeature(Icons.hd_rounded, 'HD Videos'),
-                          _buildMicroFeature(Icons.schema_rounded, 'Circuits'),
-                          _buildMicroFeature(Icons.code_rounded, 'Code'),
-                          _buildMicroFeature(Icons.groups_rounded, 'Community'),
+                          _buildMicroFeature(context, Icons.hd_rounded, 'HD Videos'),
+                          _buildMicroFeature(context, Icons.schema_rounded, 'Circuits'),
+                          _buildMicroFeature(context, Icons.code_rounded, 'Code'),
+                          _buildMicroFeature(context, Icons.groups_rounded, 'Community'),
                         ],
                       ),
                     ),
 
                     const SizedBox(width: 6),
 
-                    // Primary CTA Button Right (Positioned lower down)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8.0),
+                    // Lowered, Actionable Watch Now Button aligned bottom right
+                    Material(
+                      color: Colors.transparent,
                       child: InkWell(
                         onTap: () => _handleCtaTap(context, promo.targetRoute),
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: BorderRadius.circular(10),
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 11.0,
+                            vertical: 6.5,
+                          ),
                           decoration: BoxDecoration(
                             color: const Color(0xFF1976FF),
-                            borderRadius: BorderRadius.circular(20),
-                            boxShadow: const [
+                            borderRadius: BorderRadius.circular(10),
+                            boxShadow: [
                               BoxShadow(
-                                color: Color(0x331976FF),
+                                color: const Color(0xFF1976FF).withValues(alpha: 0.28),
                                 blurRadius: 8,
-                                offset: Offset(0, 3),
+                                offset: const Offset(0, 3),
                               ),
                             ],
                           ),
-                          child: Text(
-                            promo.ctaText,
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w800,
-                              color: Colors.white,
-                            ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                promo.ctaText,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -254,26 +262,38 @@ class ProgressCard extends StatelessWidget {
             ),
           ),
 
-          // 2. ENLARGED & LOWERED 3D POP-OUT MASCOT CUTOUT
+          // 2. DIY MASCOT RIGHT OVERLAY
           Positioned(
-            top: -14,
-            right: -28,
-            child: GestureDetector(
-              onTap: () => _handleCtaTap(context, promo.targetRoute),
+            top: -16,
+            right: -2,
+            child: IgnorePointer(
               child: SizedBox(
-                width: 180,
-                height: 180,
+                width: 120,
+                height: 120,
                 child: Image.asset(
-                  'assets/images/free_diy_mascot.png',
+                  promo.mascotImagePath,
                   fit: BoxFit.contain,
-                  errorBuilder: (ctx, err, stack) => Image.asset(
-                    'assets/mascot/diy_banner_mascot.png',
-                    fit: BoxFit.contain,
-                    errorBuilder: (c, e, s) => Image.asset(
-                      'assets/mascot/free_diy_mascot.png',
+                  errorBuilder: (context, error, stackTrace) {
+                    return Image.asset(
+                      'assets/mascot/diy_banner_mascot.png',
                       fit: BoxFit.contain,
-                    ),
-                  ),
+                      errorBuilder: (context, error, stackTrace) {
+                        return Container(
+                          width: 80,
+                          height: 80,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF1976FF).withValues(alpha: 0.1),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.smart_toy_rounded,
+                            color: Color(0xFF1976FF),
+                            size: 38,
+                          ),
+                        );
+                      },
+                    );
+                  },
                 ),
               ),
             ),
@@ -283,14 +303,14 @@ class ProgressCard extends StatelessWidget {
     );
   }
 
-  Widget _buildMicroFeature(IconData icon, String label) {
+  Widget _buildMicroFeature(BuildContext context, IconData icon, String label) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3.5),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: context.surfaceSubtleBg,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
-          color: const Color(0xFFE2E8F0),
+          color: context.borderColor,
           width: 0.8,
         ),
       ),
@@ -308,7 +328,7 @@ class ProgressCard extends StatelessWidget {
             style: GoogleFonts.plusJakartaSans(
               fontSize: 10.0,
               fontWeight: FontWeight.w600,
-              color: const Color(0xFF475569),
+              color: context.textSecondary,
             ),
           ),
         ],

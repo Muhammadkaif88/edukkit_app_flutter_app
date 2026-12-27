@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+import 'feature_guard.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/entitlement_provider.dart';
+import '../../providers/settings_provider.dart';
 import '../../screens/profile/profile_screen.dart';
 import '../../screens/learning/my_learning_screen.dart';
 import '../../screens/certificates/certificates_screen.dart';
@@ -34,10 +37,17 @@ class AppDrawer extends StatelessWidget {
       authProvider = null;
     }
 
+    SettingsProvider? settingsProvider;
+    try {
+      settingsProvider = Provider.of<SettingsProvider>(context, listen: true);
+    } catch (_) {
+      settingsProvider = null;
+    }
+
     final bool isGuest = authProvider == null || authProvider.role == UserRole.guest;
     final String rawUserName = (authProvider?.userName ?? '').trim();
-    final String userName = (rawUserName.isEmpty || rawUserName == 'Guest') ? 'Muhammed Kaif' : rawUserName;
-    final String userEmail = authProvider?.userEmail ?? (isGuest ? 'Guest User' : 'kaif@edukkit.com');
+    final String userName = (rawUserName.isEmpty || rawUserName == 'Guest') ? 'Guest User' : rawUserName;
+    final String userEmail = authProvider?.userEmail ?? (isGuest ? 'Sign in to sync your courses' : '');
     final String? userPhoto = authProvider?.userPhotoUrl;
 
     final bool isAdmin = authProvider != null && (authProvider.role == UserRole.admin || userEmail.toLowerCase() == 'iam@edukkit.com');
@@ -98,54 +108,62 @@ class AppDrawer extends StatelessWidget {
                         height: 52,
                         decoration: const BoxDecoration(
                           shape: BoxShape.circle,
-                          color: Color(0xFFF1F5F9),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Color(0x0E000000),
-                              blurRadius: 10,
-                              offset: Offset(0, 3),
-                            ),
-                          ],
+                          gradient: LinearGradient(
+                            colors: [Color(0xFF5B50EC), Color(0xFF1976FF)],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
                         ),
-                        child: ClipOval(
-                          child: userPhoto != null && userPhoto.isNotEmpty
-                              ? Image.network(
+                        child: userPhoto != null
+                            ? ClipOval(
+                                child: Image.network(
                                   userPhoto,
                                   fit: BoxFit.cover,
-                                  errorBuilder: (ctx, err, stack) => const Icon(
+                                  errorBuilder: (context, error, stackTrace) => const Icon(
                                     Icons.person_rounded,
-                                    size: 30,
-                                    color: Color(0xFF475569),
+                                    color: Colors.white,
+                                    size: 28,
                                   ),
-                                )
-                              : const Icon(
-                                  Icons.person_rounded,
-                                  size: 30,
-                                  color: Color(0xFF475569),
                                 ),
-                        ),
+                              )
+                            : const Icon(
+                                Icons.person_rounded,
+                                color: Colors.white,
+                                size: 28,
+                              ),
                       ),
                       const SizedBox(width: 14),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
                               userName,
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 16,
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w700,
                                 color: const Color(0xFF0F172A),
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: 2),
+                            Text(
+                              userEmail,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12.5,
+                                color: const Color(0xFF64748B),
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 6),
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF1976FF).withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(10),
+                                color: const Color(0xFFEBF5FF),
+                                borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
                                 statusBadgeText,
@@ -177,7 +195,7 @@ class AppDrawer extends StatelessWidget {
                     // 1. Home
                     _DrawerTile(
                       icon: Icons.home_rounded,
-                      label: 'Home',
+                      label: settingsProvider?.tr('home') ?? 'Home',
                       isSelected: activeRoute == '/home',
                       onTap: () => Navigator.pop(context),
                     ),
@@ -185,7 +203,7 @@ class AppDrawer extends StatelessWidget {
                     // 2. My Courses
                     _DrawerTile(
                       icon: Icons.menu_book_rounded,
-                      label: 'My Courses',
+                      label: settingsProvider?.tr('myLearning') ?? 'My Courses',
                       isSelected: activeRoute == '/courses',
                       onTap: () {
                         Navigator.pop(context);
@@ -199,7 +217,7 @@ class AppDrawer extends StatelessWidget {
                     // 3. Certificates
                     _DrawerTile(
                       icon: Icons.workspace_premium_rounded,
-                      label: 'Certificates',
+                      label: settingsProvider?.tr('certificates') ?? 'Certificates',
                       isSelected: activeRoute == '/certificates',
                       onTap: () {
                         Navigator.pop(context);
@@ -213,7 +231,7 @@ class AppDrawer extends StatelessWidget {
                     // 4. Offline Learning
                     _DrawerTile(
                       icon: Icons.download_for_offline_rounded,
-                      label: 'Offline Learning',
+                      label: settingsProvider?.tr('offlineDownloads') ?? 'Offline Learning',
                       isSelected: activeRoute == '/offline-learning' || activeRoute == '/downloads',
                       onTap: () {
                         Navigator.pop(context);
@@ -227,13 +245,21 @@ class AppDrawer extends StatelessWidget {
                     // 5. Store
                     _DrawerTile(
                       icon: Icons.storefront_rounded,
-                      label: 'Store',
+                      label: settingsProvider?.tr('store') ?? 'Store',
                       isSelected: activeRoute == '/store',
                       onTap: () {
                         Navigator.pop(context);
                         Navigator.push(
                           context,
-                          MaterialPageRoute(builder: (context) => const StoreScreen()),
+                          MaterialPageRoute(
+                            builder: (context) => const FeatureGuard(
+                              featureKey: 'store',
+                              fallbackTitle: 'DIY Hardware Store',
+                              fallbackMessage:
+                                  'Our robotics & DIY hardware store is launching soon! Explore our free masterclasses in the meantime.',
+                              child: StoreScreen(),
+                            ),
+                          ),
                         );
                       },
                     ),
@@ -241,13 +267,21 @@ class AppDrawer extends StatelessWidget {
                     // 6. Robotics Lab
                     _DrawerTile(
                       icon: Icons.precision_manufacturing_rounded,
-                      label: 'Robotics Lab',
+                      label: settingsProvider?.tr('robotics') ?? 'Robotics Lab',
                       isSelected: activeRoute == '/robotics-lab',
                       onTap: () {
                         Navigator.pop(context);
                         Navigator.push(
                           context,
-                          MaterialPageRoute(builder: (context) => const DiyKitsScreen()),
+                          MaterialPageRoute(
+                            builder: (context) => const FeatureGuard(
+                              featureKey: 'store',
+                              fallbackTitle: 'Robotics Lab & DIY Kits',
+                              fallbackMessage:
+                                  'Robotics Lab kits are launching soon! Explore our free courses in the meantime.',
+                              child: DiyKitsScreen(),
+                            ),
+                          ),
                         );
                       },
                     ),
@@ -255,13 +289,21 @@ class AppDrawer extends StatelessWidget {
                     // 7. Wishlist
                     _DrawerTile(
                       icon: Icons.favorite_rounded,
-                      label: 'Wishlist',
+                      label: settingsProvider?.tr('storeHome') ?? 'Wishlist',
                       isSelected: activeRoute == '/wishlist',
                       onTap: () {
                         Navigator.pop(context);
                         Navigator.push(
                           context,
-                          MaterialPageRoute(builder: (context) => const StoreScreen()),
+                          MaterialPageRoute(
+                            builder: (context) => const FeatureGuard(
+                              featureKey: 'wishlist',
+                              fallbackTitle: 'Course Wishlist',
+                              fallbackMessage:
+                                  'Wishlist feature is launching soon! You can directly enrol in any free course today.',
+                              child: StoreScreen(),
+                            ),
+                          ),
                         );
                       },
                     ),
@@ -269,13 +311,21 @@ class AppDrawer extends StatelessWidget {
                     // 8. My Orders
                     _DrawerTile(
                       icon: Icons.shopping_bag_rounded,
-                      label: 'My Orders',
+                      label: settingsProvider?.tr('orders') ?? 'My Orders',
                       isSelected: activeRoute == '/orders',
                       onTap: () {
                         Navigator.pop(context);
                         Navigator.push(
                           context,
-                          MaterialPageRoute(builder: (context) => const StoreScreen()),
+                          MaterialPageRoute(
+                            builder: (context) => const FeatureGuard(
+                              featureKey: 'store',
+                              fallbackTitle: 'My Orders',
+                              fallbackMessage:
+                                  'Order tracking will become active when our store launches! Check My Learning for your courses.',
+                              child: StoreScreen(),
+                            ),
+                          ),
                         );
                       },
                     ),
@@ -319,7 +369,7 @@ class AppDrawer extends StatelessWidget {
                     // 9. Settings
                     _DrawerTile(
                       icon: Icons.settings_rounded,
-                      label: 'Settings',
+                      label: settingsProvider?.tr('settings') ?? 'Settings',
                       isSelected: activeRoute == '/settings',
                       onTap: () {
                         Navigator.pop(context);
@@ -333,7 +383,7 @@ class AppDrawer extends StatelessWidget {
                     // 10. Help & Support
                     _DrawerTile(
                       icon: Icons.help_outline_rounded,
-                      label: 'Help & Support',
+                      label: settingsProvider?.tr('helpSupport') ?? 'Help & Support',
                       isSelected: activeRoute == '/support',
                       onTap: () {
                         Navigator.pop(context);
@@ -347,7 +397,7 @@ class AppDrawer extends StatelessWidget {
                     // 11. About Edukkit
                     _DrawerTile(
                       icon: Icons.info_outline_rounded,
-                      label: 'About Edukkit',
+                      label: settingsProvider?.tr('aboutEdukkit') ?? 'About Edukkit',
                       isSelected: activeRoute == '/about',
                       onTap: () {
                         Navigator.pop(context);
@@ -373,7 +423,9 @@ class AppDrawer extends StatelessWidget {
                 ),
                 child: _DrawerTile(
                   icon: isGuest ? Icons.login_rounded : Icons.logout_rounded,
-                  label: isGuest ? 'Login / Sign Up' : 'Logout',
+                  label: isGuest
+                      ? (settingsProvider?.tr('loginSignUp') ?? 'Login / Sign Up')
+                      : (settingsProvider?.tr('logout') ?? 'Logout'),
                   isDestructive: !isGuest,
                   iconColor: isGuest ? const Color(0xFF1976FF) : const Color(0xFFEF4444),
                   onTap: () async {
@@ -384,6 +436,9 @@ class AppDrawer extends StatelessWidget {
                         MaterialPageRoute(builder: (context) => const LoginScreen()),
                       );
                     } else {
+                      try {
+                        context.read<EntitlementProvider>().clear();
+                      } catch (_) {}
                       await authProvider?.logout();
                       if (context.mounted) {
                         Navigator.pushAndRemoveUntil(

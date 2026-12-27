@@ -55,21 +55,20 @@ class _ManageCoursesScreenState extends State<ManageCoursesScreen> {
           TextButton(onPressed: () => Navigator.pop(context), child: const Text("Cancel")),
           ElevatedButton(
             onPressed: () async {
+              final nav = Navigator.of(context);
+              final messenger = ScaffoldMessenger.of(context);
               final success = await _api.addCourse({
                 'title': titleController.text,
                 'description': descController.text,
                 'instructor': instructorController.text,
                 'price': double.tryParse(priceController.text) ?? 0.0,
                 'category': categoryController.text,
-                'thumbnail_url': 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=500', // Default placeholder
+                'thumbnail_url': 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=500',
               });
-              
-              if (success) {
-                if (mounted) {
-                  Navigator.pop(context);
-                  _fetchCourses();
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Course added!")));
-                }
+              if (success && mounted) {
+                nav.pop();
+                _fetchCourses();
+                messenger.showSnackBar(const SnackBar(content: Text('Course added!')));
               }
             },
             child: const Text("Add"),

@@ -97,6 +97,7 @@ class _ManageKitsScreenState extends State<ManageKitsScreen> {
                 TextButton(onPressed: () => Navigator.pop(context), child: const Text("Cancel")),
                 ElevatedButton(
                   onPressed: () async {
+                    final nav = Navigator.of(context);
                     final success = await _api.addProduct({
                       'title': titleController.text,
                       'description': descController.text,
@@ -105,7 +106,7 @@ class _ManageKitsScreenState extends State<ManageKitsScreen> {
                       'image_url': 'https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?w=500',
                     });
                     if (success && mounted) {
-                      Navigator.pop(context);
+                      nav.pop();
                       _fetchProducts();
                     }
                   },
